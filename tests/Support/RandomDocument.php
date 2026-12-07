@@ -747,7 +747,9 @@ final class RandomDocument
     {
         if ($this->anonymous !== [] && ($this->operations === [] || $this->chance(40))) {
             $index = $this->int(0, count($this->anonymous) - 1);
-            $target = new DeferredOperation(fn (): Operation => $this->anonymous[$index] ?? $this->anonymous[0]);
+            $target = new DeferredOperation(
+                fn (): Operation => $this->anonymous[$index] ?? throw new LogicException('An operation went missing.'),
+            );
         } else {
             $ids = array_keys($this->operations);
             $id = $ids === [] ? throw new LogicException('An operation went missing.') : $this->pick($ids);
@@ -1343,16 +1345,25 @@ final class RandomDocument
         return ucfirst($this->word()) . ' ' . $this->word() . '.';
     }
 
+    /**
+     * @phpstan-impure every call advances the generator: two calls give two values
+     */
     private function chance(int $percent): bool
     {
         return $this->int(1, 100) <= $percent;
     }
 
+    /**
+     * @phpstan-impure every call advances the generator: two calls give two values
+     */
     private function int(int $min, int $max): int
     {
         return $min + $this->next() % ($max - $min + 1);
     }
 
+    /**
+     * @phpstan-impure every call advances the generator: two calls give two values
+     */
     private function next(): int
     {
         // xorshift32: a handful of operations, and the same sequence on every runtime

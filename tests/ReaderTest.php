@@ -925,6 +925,18 @@ final class ReaderTest extends TestCase
      */
     public static function provideContradictoryEnumIsRejectedCases(): iterable
     {
+        yield 'boolean enum of null alone' => [
+            '3.0.3',
+            ['type' => 'boolean', 'nullable' => true, 'enum' => [null]],
+            'enum must list at least one value',
+        ];
+
+        yield 'string enum of null alone' => [
+            '3.0.3',
+            ['type' => 'string', 'nullable' => true, 'enum' => [null]],
+            'enum must list at least one value',
+        ];
+
         yield 'value excluded by maxLength' => [
             '3.0.3',
             ['type' => 'string', 'maxLength' => 3, 'enum' => ['ok', 'too long']],
@@ -1086,6 +1098,26 @@ final class ReaderTest extends TestCase
                         'description' => 'Author.',
                         'readOnly' => true,
                         'allOf' => [['$ref' => '#/components/schemas/User']],
+                    ],
+                ]],
+            ]],
+        ];
+
+        // NestJS writes them so: Immich marks deprecated properties with x-immich-state
+        yield 'extensions beside $ref are kept in 3.1' => [
+            '3.1.0',
+            ['schemas' => [
+                'User' => $user,
+                'Post' => ['type' => 'object', 'properties' => [
+                    'author' => ['$ref' => '#/components/schemas/User', 'x-state' => 'Deprecated'],
+                ]],
+            ]],
+            ['schemas' => [
+                'User' => $user,
+                'Post' => ['type' => 'object', 'properties' => [
+                    'author' => [
+                        'allOf' => [['$ref' => '#/components/schemas/User']],
+                        'x-state' => 'Deprecated',
                     ],
                 ]],
             ]],

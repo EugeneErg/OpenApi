@@ -76,8 +76,14 @@ final readonly class Schema extends AbstractConditionSchema
     {
         $result = parent::toObject($process);
 
-        // a schema that is one allOf with a single member is that member itself
-        if (array_keys(Structure::vars($result)) === ['allOf'] && is_array($result->allOf) && count($result->allOf) === 1) {
+        // a schema that is one allOf with a single member is that member itself — unless it
+        // carries x- fields of its own, which the member would lose
+        if (
+            $this->extensions->items === []
+            && array_keys(Structure::vars($result)) === ['allOf']
+            && is_array($result->allOf)
+            && count($result->allOf) === 1
+        ) {
             foreach ($result->allOf as $single) {
                 if ($single instanceof stdClass) {
                     return $single;

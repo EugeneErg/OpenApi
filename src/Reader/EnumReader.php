@@ -458,6 +458,14 @@ final readonly class EnumReader
                 case 'boolean':
                     $booleanDefault = $this->values->booleanValue($default);
 
+                    // only null was listed: as with any other type, no value of the type is left
+                    if ($values === []) {
+                        throw self::contradiction(
+                            $node,
+                            'enum must list at least one value; a schema that accepts nothing is written as not: {}',
+                        );
+                    }
+
                     // a list of both values restricts nothing
                     return count($values) === 2
                         ? new BooleanSchema(...$annotations, default: $booleanDefault)
