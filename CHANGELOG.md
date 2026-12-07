@@ -173,6 +173,13 @@ in the same wrong way.
 
 ### Fixed
 
+- **`x-` fields beside a `$ref` were lost in 3.1.** The reader dropped them, and a schema of one
+  `allOf` was written as its member even when it had extensions of its own. In 3.1 a `$ref` is an
+  ordinary keyword, and `{$ref, x-state}` is now read and written as `{allOf: [$ref], x-state}`.
+  Found by the Immich document, whose NestJS generator marks deprecated properties this way.
+- **A boolean enumeration of `null` alone crashed the reader** with an `Error` instead of an
+  exception of the package. It is now refused as an empty enumeration, as for the other types.
+  Found by PHPStan 2.4.
 - **A reference could cross a version boundary unnoticed.** A document of 3.0 sharing an object with
   a document of 3.1 got a `$ref` into it, and what it pointed at was written to 3.1: `type: null`
   is a legal target there and an illegal schema on the side that reads it, with nothing in the text

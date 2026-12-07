@@ -123,9 +123,11 @@ final readonly class SchemaReader
             $target = $this->registry->resolveSchema(
                 $this->registry->pointerOf($node->get('$ref')->string(), $node),
             );
+            // x- fields count too: in 3.1 a Schema Object with a $ref is an ordinary schema, and
+            // its extensions are its own; dropping them would lose them from the document
             $siblings = array_filter(
                 array_keys(JsonValue::members($node->value)),
-                static fn (int|string $keyword): bool => $keyword !== '$ref' && !str_starts_with((string) $keyword, 'x-'),
+                static fn (int|string $keyword): bool => $keyword !== '$ref',
             );
 
             // in 3.0 the siblings of a $ref mean nothing
