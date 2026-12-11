@@ -15,6 +15,8 @@ final readonly class BearerHttpSecurityScheme extends AbstractSecurityScheme
         public ?string $format = null,
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         $this->scheme = 'bearer';
 
@@ -22,6 +24,7 @@ final readonly class BearerHttpSecurityScheme extends AbstractSecurityScheme
             type: 'http',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 

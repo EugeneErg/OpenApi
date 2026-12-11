@@ -13,11 +13,14 @@ final readonly class OpenIdConnectSecurityScheme extends AbstractSecurityScheme
         public string $openIdConnectUrl,
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         parent::__construct(
             type: 'openIdConnect',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 

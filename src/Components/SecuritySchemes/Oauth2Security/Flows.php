@@ -7,6 +7,7 @@ namespace EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\AbstractFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\AuthorizationCodeFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\ClientCredentialsFlow;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\DeviceAuthorizationFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\ImplicitFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\PasswordFlow;
 use EugeneErg\OpenApi\Extensions;
@@ -25,6 +26,7 @@ final readonly class Flows
         public ?ClientCredentialsFlow $clientCredentials = null,
         public ?AuthorizationCodeFlow $authorizationCode = null,
         ?Extensions $extensions = null,
+        public ?DeviceAuthorizationFlow $deviceAuthorization = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
         $this->items = array_filter([
@@ -32,6 +34,7 @@ final readonly class Flows
             'password' => $password,
             'clientCredentials' => $clientCredentials,
             'authorizationCode' => $authorizationCode,
+            'deviceAuthorization' => $deviceAuthorization,
         ], static fn (?AbstractFlow $flow) => $flow !== null);
     }
 
@@ -52,6 +55,7 @@ final readonly class Flows
         ?ClientCredentialsFlow $clientCredentials,
         ?AuthorizationCodeFlow $authorizationCode,
         ?Extensions $extensions = null,
+        ?DeviceAuthorizationFlow $deviceAuthorization = null,
     ): self {
         return new self(
             implicit: $implicit,
@@ -59,6 +63,7 @@ final readonly class Flows
             clientCredentials: $clientCredentials,
             authorizationCode: $authorizationCode,
             extensions: $extensions,
+            deviceAuthorization: $deviceAuthorization,
         );
     }
 
@@ -67,12 +72,14 @@ final readonly class Flows
         ?ClientCredentialsFlow $clientCredentials,
         ?AuthorizationCodeFlow $authorizationCode,
         ?Extensions $extensions = null,
+        ?DeviceAuthorizationFlow $deviceAuthorization = null,
     ): self {
         return new self(
             password: $password,
             clientCredentials: $clientCredentials,
             authorizationCode: $authorizationCode,
             extensions: $extensions,
+            deviceAuthorization: $deviceAuthorization,
         );
     }
 
@@ -80,18 +87,36 @@ final readonly class Flows
         ClientCredentialsFlow $clientCredentials,
         ?AuthorizationCodeFlow $authorizationCode,
         ?Extensions $extensions = null,
+        ?DeviceAuthorizationFlow $deviceAuthorization = null,
     ): self {
         return new self(
             clientCredentials: $clientCredentials,
             authorizationCode: $authorizationCode,
             extensions: $extensions,
+            deviceAuthorization: $deviceAuthorization,
         );
     }
 
     public static function createAuthorizationCode(
         AuthorizationCodeFlow $authorizationCode,
         ?Extensions $extensions = null,
+        ?DeviceAuthorizationFlow $deviceAuthorization = null,
     ): self {
-        return new self(authorizationCode: $authorizationCode, extensions: $extensions);
+        return new self(
+            authorizationCode: $authorizationCode,
+            extensions: $extensions,
+            deviceAuthorization: $deviceAuthorization,
+        );
+    }
+
+    /**
+     * The device authorization flow alone (3.2); the other flows take it as their last
+     * argument when a scheme offers it beside them.
+     */
+    public static function createDeviceAuthorization(
+        DeviceAuthorizationFlow $deviceAuthorization,
+        ?Extensions $extensions = null,
+    ): self {
+        return new self(extensions: $extensions, deviceAuthorization: $deviceAuthorization);
     }
 }

@@ -11,6 +11,8 @@ use EugeneErg\OpenApi\Components\Parameters;
 use EugeneErg\OpenApi\Components\RequestBodies;
 use EugeneErg\OpenApi\Components\Responses;
 use EugeneErg\OpenApi\Components\Schemas;
+use EugeneErg\OpenApi\Components\SecuritySchemes;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
 use EugeneErg\OpenApi\Exceptions\OpenapiExceptionInterface;
 use EugeneErg\OpenApi\Info;
@@ -388,6 +390,32 @@ final class Oas32Test extends TestCase
                 ])),
             )), Version::V311),
             'A nested encoding is only available since OpenAPI 3.2',
+        ];
+
+        $device = Oauth2Security\Flows::createDeviceAuthorization(new Oauth2Security\Flows\DeviceAuthorizationFlow(
+            deviceAuthorizationUrl: 'https://auth.example.com/device',
+            tokenUrl: 'https://auth.example.com/token',
+            scopes: new Oauth2Security\Flows\Scopes(),
+        ));
+
+        yield 'the device flow in 3.1' => [
+            static fn () => new Openapi(
+                info: self::info(),
+                components: new Components(securitySchemes: new SecuritySchemes(tv: new Oauth2Security\Scheme($device))),
+                version: Version::V311,
+            ),
+            'the deviceAuthorization flow was introduced in OpenAPI 3.2 and cannot be used with 3.1.1',
+        ];
+
+        yield 'a deprecated scheme and server metadata in 3.0' => [
+            static fn () => new Openapi(
+                info: self::info(),
+                components: new Components(securitySchemes: new SecuritySchemes(
+                    key: new SecuritySchemes\BasicHttpSecurityScheme(deprecated: true),
+                    tv: new Oauth2Security\Scheme($device, oauth2MetadataUrl: 'https://auth.example.com/meta'),
+                )),
+            ),
+            'deprecated security schemes, oauth2MetadataUrl, the deviceAuthorization flow were introduced in OpenAPI 3.2',
         ];
 
         // the template of the path holds for the additional methods as for the others

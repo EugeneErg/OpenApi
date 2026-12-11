@@ -47,6 +47,7 @@ use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\AuthorizationCodeFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\ClientCredentialsFlow;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\DeviceAuthorizationFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\ImplicitFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\PasswordFlow;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\Scope;
@@ -581,6 +582,7 @@ final readonly class ComponentsReader
     public function buildSecurityScheme(Node $node): AbstractSecurityScheme
     {
         $description = $node->get('description')->stringOrNull();
+        $deprecated = $node->get('deprecated')->boolOr(false);
 
         return match ($node->get('type')->string()) {
             'apiKey' => new ApiKeySecurity\Scheme(
@@ -589,6 +591,7 @@ final readonly class ComponentsReader
                     ?? throw $node->get('in')->unexpected('header, query or cookie'),
                 description: $description,
                 extensions: $node->extensions(),
+                deprecated: $deprecated,
             ),
             // an HTTP scheme name is case-insensitive (RFC 7235): Bearer and bearer are one
             'http' => match (strtolower($scheme = $node->get('scheme')->string())) {
@@ -596,21 +599,25 @@ final readonly class ComponentsReader
                     $node->get('bearerFormat')->stringOrNull(),
                     $description,
                     $node->extensions(),
+                    $deprecated,
                 ),
-                'basic' => new BasicHttpSecurityScheme($description, $node->extensions()),
-                default => new HttpSecurityScheme($scheme, $description, $node->extensions()),
+                'basic' => new BasicHttpSecurityScheme($description, $node->extensions(), $deprecated),
+                default => new HttpSecurityScheme($scheme, $description, $node->extensions(), $deprecated),
             },
             'oauth2' => new Oauth2Security\Scheme(
                 $this->flows($node->get('flows')),
                 $description,
                 $node->extensions(),
+                $deprecated,
+                $node->get('oauth2MetadataUrl')->stringOrNull(),
             ),
             'openIdConnect' => new OpenIdConnectSecurityScheme(
                 $node->get('openIdConnectUrl')->string(),
                 $description,
                 $node->extensions(),
+                $deprecated,
             ),
-            'mutualTLS' => new MutualTlsSecurityScheme($description, $node->extensions()),
+            'mutualTLS' => new MutualTlsSecurityScheme($description, $node->extensions(), $deprecated),
             default => throw $node->get('type')->unexpected('a known security scheme type'),
         };
     }
@@ -687,6 +694,7 @@ final readonly class ComponentsReader
         $password = $node->get('password');
         $clientCredentials = $node->get('clientCredentials');
         $authorizationCode = $node->get('authorizationCode');
+        $device = $node->get('deviceAuthorization');
 
         $passwordFlow = $password->isMissing() ? null : new PasswordFlow(
             tokenUrl: $password->get('tokenUrl')->string(),
@@ -707,6 +715,13 @@ final readonly class ComponentsReader
             refreshUrl: $authorizationCode->get('refreshUrl')->stringOrNull(),
             extensions: $authorizationCode->extensions(),
         );
+        $deviceFlow = $device->isMissing() ? null : new DeviceAuthorizationFlow(
+            deviceAuthorizationUrl: $device->get('deviceAuthorizationUrl')->string(),
+            tokenUrl: $device->get('tokenUrl')->string(),
+            scopes: $this->scopes($device->get('scopes')),
+            refreshUrl: $device->get('refreshUrl')->stringOrNull(),
+            extensions: $device->extensions(),
+        );
 
         if (!$implicit->isMissing()) {
             return Flows::createImplicit(
@@ -720,19 +735,24 @@ final readonly class ComponentsReader
                 $clientFlow,
                 $codeFlow,
                 $node->extensions(),
+                $deviceFlow,
             );
         }
 
         if ($passwordFlow !== null) {
-            return Flows::createPassword($passwordFlow, $clientFlow, $codeFlow, $node->extensions());
+            return Flows::createPassword($passwordFlow, $clientFlow, $codeFlow, $node->extensions(), $deviceFlow);
         }
 
         if ($clientFlow !== null) {
-            return Flows::createClientCredentials($clientFlow, $codeFlow, $node->extensions());
+            return Flows::createClientCredentials($clientFlow, $codeFlow, $node->extensions(), $deviceFlow);
         }
 
-        return Flows::createAuthorizationCode(
-            $codeFlow ?? throw $node->unexpected('at least one oauth2 flow'),
+        if ($codeFlow !== null) {
+            return Flows::createAuthorizationCode($codeFlow, $node->extensions(), $deviceFlow);
+        }
+
+        return Flows::createDeviceAuthorization(
+            $deviceFlow ?? throw $node->unexpected('at least one oauth2 flow'),
             $node->extensions(),
         );
     }

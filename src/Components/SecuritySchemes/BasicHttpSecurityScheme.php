@@ -14,6 +14,8 @@ final readonly class BasicHttpSecurityScheme extends AbstractSecurityScheme
     public function __construct(
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         $this->scheme = 'basic';
 
@@ -21,6 +23,7 @@ final readonly class BasicHttpSecurityScheme extends AbstractSecurityScheme
             type: 'http',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 

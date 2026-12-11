@@ -73,6 +73,7 @@ final readonly class Openapi
         if (!$version->isV32()) {
             self::assertNoNewerFields($version, '3.2', [
                 '$self' => $self !== null,
+                ...self::securitySchemeFieldsOf32($components),
             ]);
         }
 
@@ -474,6 +475,28 @@ final readonly class Openapi
                 }
             }
         }
+    }
+
+    /**
+     * The fields 3.2 added to the security schemes, which live in components only.
+     *
+     * @return array<string, bool>
+     */
+    private static function securitySchemeFieldsOf32(?Components $components): array
+    {
+        $used = ['deprecated security schemes' => false, 'oauth2MetadataUrl' => false, 'the deviceAuthorization flow' => false];
+
+        foreach ($components?->securitySchemes->items ?? [] as $scheme) {
+            $used['deprecated security schemes'] = $used['deprecated security schemes'] || $scheme->deprecated;
+
+            if ($scheme instanceof Scheme) {
+                $used['oauth2MetadataUrl'] = $used['oauth2MetadataUrl'] || $scheme->oauth2MetadataUrl !== null;
+                $used['the deviceAuthorization flow'] = $used['the deviceAuthorization flow']
+                    || $scheme->flows->deviceAuthorization !== null;
+            }
+        }
+
+        return $used;
     }
 
     private static function hasMutualTls(?Components $components): bool

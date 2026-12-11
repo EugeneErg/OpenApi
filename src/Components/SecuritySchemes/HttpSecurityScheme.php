@@ -26,6 +26,8 @@ final readonly class HttpSecurityScheme extends AbstractSecurityScheme
         public string $scheme,
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         // a token from RFC 7230: no spaces and no separators
         if (preg_match('{^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$}', $scheme) !== 1) {
@@ -53,6 +55,7 @@ final readonly class HttpSecurityScheme extends AbstractSecurityScheme
             type: 'http',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 
