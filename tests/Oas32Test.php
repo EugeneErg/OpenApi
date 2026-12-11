@@ -328,6 +328,68 @@ final class Oas32Test extends TestCase
             'openapi.json/servers: The name of a server is only available since OpenAPI 3.2',
         ];
 
+        $byPosition = new RequestBodies\Content(
+            prefixEncoding: new RequestBodies\PrefixEncoding(new RequestBodies\Encoding(contentType: 'image/png')),
+        );
+
+        // "SHALL only apply when the media type is multipart"
+        yield 'prefixEncoding on JSON' => [
+            static fn () => RequestBodies\Contents::fromArray(['application/json' => $byPosition]),
+            'prefixEncoding and itemEncoding apply only to multipart content, not to "application/json"',
+        ];
+
+        // "This field MUST NOT be present if prefixEncoding or itemEncoding are present"
+        yield 'encoding by name and by position at once' => [
+            static fn () => new RequestBodies\Content(
+                encoding: new RequestBodies\Encodings(file: new RequestBodies\Encoding(contentType: 'image/png')),
+                itemEncoding: new RequestBodies\Encoding(contentType: 'image/png'),
+            ),
+            'use one or the other',
+        ];
+
+        yield 'nested encoding by name and by position at once' => [
+            static fn () => new RequestBodies\Encoding(
+                encoding: new RequestBodies\Encodings(file: new RequestBodies\Encoding(contentType: 'image/png')),
+                prefixEncoding: new RequestBodies\PrefixEncoding(),
+            ),
+            'use one or the other',
+        ];
+
+        yield 'itemSchema in 3.1' => [
+            static fn () => self::build(new Paths\Path(get: new Paths\Operation(responses: new Responses(
+                x200: new Responses\Response(
+                    description: 'OK',
+                    content: RequestBodies\Contents::fromArray([
+                        'application/jsonl' => new RequestBodies\Content(itemSchema: new Schemas\Object\Schema()),
+                    ]),
+                ),
+            ))), Version::V311),
+            'itemSchema is only available since OpenAPI 3.2',
+        ];
+
+        yield 'components.mediaTypes in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(mediaTypes: new Components\MediaTypes(Batch: $byPosition)),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'components.mediaTypes is only available since OpenAPI 3.2',
+        ];
+
+        yield 'a nested encoding in 3.1' => [
+            static fn () => self::build(new Paths\Path(post: new Paths\Operation(
+                responses: new Responses(x200: new Responses\Response(description: 'OK')),
+                requestBody: new RequestBodies\RequestBody(RequestBodies\Contents::fromArray([
+                    'multipart/form-data' => new RequestBodies\Content(encoding: new RequestBodies\Encodings(
+                        parts: new RequestBodies\Encoding(encoding: new RequestBodies\Encodings(
+                            inner: new RequestBodies\Encoding(contentType: 'text/plain'),
+                        )),
+                    )),
+                ])),
+            )), Version::V311),
+            'A nested encoding is only available since OpenAPI 3.2',
+        ];
+
         // the template of the path holds for the additional methods as for the others
         yield 'a path parameter missing on an additional method' => [
             static fn () => new Openapi(

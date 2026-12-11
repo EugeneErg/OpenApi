@@ -12,6 +12,7 @@ use EugeneErg\OpenApi\Components\Parameters\CustomParameter;
 use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderSchemaParameter;
 use EugeneErg\OpenApi\Components\Parameters\Parameter;
 use EugeneErg\OpenApi\Components\Parameters\Parameters as OperationParameters;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
 use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
 use EugeneErg\OpenApi\Components\Responses\Response;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
@@ -193,6 +194,11 @@ final readonly class Openapi
     public function findCallback(PathItems $value): ?string
     {
         return $this->nullOrString(array_search($value, $this->components->callbacks->items, true));
+    }
+
+    public function findMediaType(Content $value): ?string
+    {
+        return $this->nullOrString(array_search($value, $this->components->mediaTypes->items, true));
     }
 
     public function findExample(Example $value): ?string

@@ -26,6 +26,16 @@ final readonly class Content
         ?Examples $examples = null,
         ?Encodings $encoding = null,
         ?Extensions $extensions = null,
+        /**
+         * The schema of each item of a sequential media type (3.2) — `application/jsonl`,
+         * `text/event-stream`, `multipart/mixed` — applied to the items one by one as they
+         * stream in, while `schema` applies to the content as a whole.
+         */
+        public ?AbstractSchema $itemSchema = null,
+        /** Encoding Objects by position, for `multipart` parts (3.2). */
+        public ?PrefixEncoding $prefixEncoding = null,
+        /** One Encoding Object for the remaining positions (3.2). */
+        public ?Encoding $itemEncoding = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
 
@@ -37,6 +47,8 @@ final readonly class Content
 
         $this->examples = $examples ?? new Examples();
         $this->encoding = $encoding ?? new Encodings();
+
+        Encoding::assertOneWayOfEncoding($this->encoding, $prefixEncoding, $itemEncoding);
     }
 
     public function toObject(Process $process): stdClass
@@ -51,6 +63,17 @@ final readonly class Content
             );
         }
 
+        if ($this->itemSchema !== null) {
+            $result['itemSchema'] = Place::in(
+                function () use ($process): stdClass {
+                    $process->assertV32('itemSchema');
+
+                    return $process->findSchema($this->itemSchema) ?? $this->itemSchema->toObject($process);
+                },
+                'itemSchema',
+            );
+        }
+
         if ($this->example !== null) {
             $result['example'] = $this->example->toNative($process);
         }
@@ -59,9 +82,10 @@ final readonly class Content
             $result['examples'] = $this->examples->toObject($process);
         }
 
-        if ($this->encoding->items !== []) {
-            $result['encoding'] = $this->encoding->toObject($process);
-        }
+        $result = [
+            ...$result,
+            ...Encoding::encodingsToArray($process, $this->encoding, $this->prefixEncoding, $this->itemEncoding),
+        ];
 
         return (object) $this->extensions->appendTo($result);
     }

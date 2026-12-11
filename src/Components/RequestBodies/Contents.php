@@ -30,7 +30,23 @@ final readonly class Contents
                     $mediaType,
                 ));
             }
+
+            // "SHALL only apply when the media type is multipart"
+            if (
+                ($content->prefixEncoding !== null || $content->itemEncoding !== null)
+                && !self::isMultipart((string) $mediaType)
+            ) {
+                throw new InvalidArgumentOpenapiException(sprintf(
+                    'prefixEncoding and itemEncoding apply only to multipart content, not to "%s".',
+                    $mediaType,
+                ));
+            }
         }
+    }
+
+    public static function isMultipart(string $mediaType): bool
+    {
+        return str_starts_with(self::essence($mediaType), 'multipart/');
     }
 
     /**
@@ -38,9 +54,7 @@ final readonly class Contents
      */
     public static function acceptsEncoding(string $mediaType): bool
     {
-        $type = strtolower(trim(explode(';', $mediaType, 2)[0]));
-
-        return $type === 'application/x-www-form-urlencoded' || str_starts_with($type, 'multipart/');
+        return self::essence($mediaType) === 'application/x-www-form-urlencoded' || self::isMultipart($mediaType);
     }
 
     public function toObject(Process $process): stdClass
@@ -48,9 +62,18 @@ final readonly class Contents
         $result = [];
 
         foreach ($this->items as $name => $item) {
-            $result[$name] = Place::in(static fn (): stdClass => $item->toObject($process), $name);
+            // a media type registered in components.mediaTypes (3.2) is written as a reference
+            $result[$name] = Place::in(
+                static fn (): stdClass => $process->findMediaType($item) ?? $item->toObject($process),
+                $name,
+            );
         }
 
         return (object) $result;
+    }
+
+    private static function essence(string $mediaType): string
+    {
+        return strtolower(trim(explode(';', $mediaType, 2)[0]));
     }
 }

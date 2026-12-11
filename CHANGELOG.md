@@ -40,6 +40,15 @@ them; the package writes and reads it field by field.
   as the object and written by name; the build requires a tag of that name in the tags of some
   document of the description, and the reader refuses parents that go round in a circle.
 - **A server has a `name`**, unique within its list.
+- **Streams and positional multipart.** `Content(itemSchema: …)` describes each item of a
+  sequential media type (`application/jsonl`, `text/event-stream`, `multipart/mixed`);
+  `Content(prefixEncoding: new PrefixEncoding(…), itemEncoding: …)` matches multipart parts by
+  position. Encoding Objects nest (`encoding`, `prefixEncoding`, `itemEncoding` on `Encoding`).
+  Encoding by name and by position exclude each other, and positional encoding is refused on
+  non-multipart content.
+- **`components.mediaTypes`** (`Components(mediaTypes: new MediaTypes(Events: $content))`): a
+  `Content` registered there is written as a `$ref` wherever it is used, and read back as one
+  object.
 
 ### Fixed
 

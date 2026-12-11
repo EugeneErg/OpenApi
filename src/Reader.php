@@ -44,6 +44,7 @@ final readonly class Reader
         'responses' => 'response',
         'links' => 'link',
         'securitySchemes' => 'securityScheme',
+        'mediaTypes' => 'mediaType',
     ];
 
     private const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
@@ -288,6 +289,7 @@ final readonly class Reader
             'requestBody' => $reader->buildRequestBody($node),
             'response' => $reader->buildResponse($node),
             'link' => $reader->buildLink($node),
+            'mediaType' => $reader->buildMediaType($node),
             default => $reader->buildSecurityScheme($node),
         };
     }
@@ -317,6 +319,7 @@ final readonly class Reader
             links: $components->links($node->get('links')),
             callbacks: $components->callbacks($node->get('callbacks'), $paths),
             extensions: $node->extensions(),
+            mediaTypes: $components->mediaTypes($node->get('mediaTypes')),
         );
     }
 

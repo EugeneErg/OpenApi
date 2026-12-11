@@ -618,6 +618,21 @@ final class RandomDocument
             );
         }
 
+        // 3.2: a stream described item by item, and multipart parts matched by position
+        if ($this->isV32() && $this->chance(30)) {
+            $items['application/jsonl'] = new RequestBodies\Content(itemSchema: $this->schema(1));
+        }
+
+        if ($this->isV32() && $this->chance(20)) {
+            $items['multipart/mixed'] = new RequestBodies\Content(
+                schema: new Schemas\Array\Schema(items: $this->schema(1)),
+                prefixEncoding: new RequestBodies\PrefixEncoding(
+                    new RequestBodies\Encoding(contentType: 'application/json'),
+                ),
+                itemEncoding: $this->chance(50) ? new RequestBodies\Encoding(contentType: 'image/png') : null,
+            );
+        }
+
         return RequestBodies\Contents::fromArray($items);
     }
 

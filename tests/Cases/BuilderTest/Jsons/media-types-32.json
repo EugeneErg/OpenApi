@@ -1,0 +1,123 @@
+{
+    "media-types.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Media types of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/events": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "Server-sent events, then the same as JSON lines.",
+                            "content": {
+                                "text/event-stream": {
+                                    "$ref": "#/components/mediaTypes/Events"
+                                },
+                                "application/jsonl": {
+                                    "itemSchema": {
+                                        "$ref": "#/components/schemas/User"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "/batches": {
+                "post": {
+                    "responses": {
+                        "202": {
+                            "description": "Accepted."
+                        }
+                    },
+                    "requestBody": {
+                        "content": {
+                            "multipart/mixed": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {},
+                                    "prefixItems": [
+                                        {
+                                            "$ref": "#/components/schemas/User"
+                                        }
+                                    ]
+                                },
+                                "prefixEncoding": [
+                                    {
+                                        "contentType": "application/json"
+                                    }
+                                ],
+                                "itemEncoding": {
+                                    "contentType": "image/*"
+                                }
+                            },
+                            "multipart/form-data": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "attachments": {
+                                            "type": "array",
+                                            "items": {}
+                                        }
+                                    }
+                                },
+                                "encoding": {
+                                    "attachments": {
+                                        "contentType": "multipart/mixed",
+                                        "itemEncoding": {
+                                            "contentType": "application/octet-stream"
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "required": true
+                    }
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "User": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ]
+                }
+            },
+            "mediaTypes": {
+                "Events": {
+                    "itemSchema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "string",
+                                "contentMediaType": "application/json"
+                            },
+                            "event": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "retry": {
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "data"
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}
