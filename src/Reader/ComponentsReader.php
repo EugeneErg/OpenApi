@@ -189,11 +189,12 @@ final readonly class ComponentsReader
         }
 
         return new Response(
-            description: $node->get('description')->string(),
+            description: $node->get('description')->stringOrNull(),
             headers: $this->headers($node->get('headers')),
             content: $this->contents($node->get('content')),
             links: $this->links($node->get('links')),
             extensions: $node->extensions(),
+            summary: $node->get('summary')->stringOrNull(),
         );
     }
 

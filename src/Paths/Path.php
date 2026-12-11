@@ -15,8 +15,13 @@ final readonly class Path
 {
     public Extensions $extensions;
 
-    /** @var array<string, Operation> */
+    /**
+     * The operations of the fixed fields, by field name: `get` … `trace` and `query`.
+     *
+     * @var array<string, Operation>
+     */
     public array $operations;
+    public Operations $additionalOperations;
     public Servers $servers;
     public Parameters $parameters;
 
@@ -34,6 +39,10 @@ final readonly class Path
         public ?string $summary = null,
         public ?string $description = null,
         ?Extensions $extensions = null,
+        /** QUERY (3.2): a safe, idempotent request with a body — a search, say. */
+        public ?Operation $query = null,
+        /** The other methods (3.2): `new Operations(PURGE: $purge)`. */
+        ?Operations $additionalOperations = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
 
@@ -46,7 +55,9 @@ final readonly class Path
             'head' => $this->head,
             'patch' => $this->patch,
             'trace' => $this->trace,
+            'query' => $this->query,
         ], static fn (?Operation $method) => $method !== null);
+        $this->additionalOperations = $additionalOperations ?? new Operations();
         $this->servers = $servers ?? new Servers();
         $this->parameters = $parameters ?? new Parameters();
     }
@@ -64,7 +75,22 @@ final readonly class Path
         }
 
         foreach ($this->operations as $name => $method) {
+            if ($name === 'query') {
+                Place::in(static fn () => $process->assertV32('The QUERY method'), $name);
+            }
+
             $result[$name] = Place::in(static fn (): stdClass => $method->toObject($process), $name);
+        }
+
+        if ($this->additionalOperations->items !== []) {
+            $result['additionalOperations'] = Place::in(
+                function () use ($process): stdClass {
+                    $process->assertV32('additionalOperations');
+
+                    return $this->additionalOperations->toObject($process);
+                },
+                'additionalOperations',
+            );
         }
 
         if ($this->servers->items !== []) {

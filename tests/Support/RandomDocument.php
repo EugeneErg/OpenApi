@@ -441,6 +441,11 @@ final class RandomDocument
     private function path(array $variables): Paths\Path
     {
         $methods = ['get', 'post', 'put', 'delete', 'patch'];
+
+        if ($this->isV32()) {
+            $methods[] = 'query';
+        }
+
         $chosen = [];
 
         for ($i = $this->int(1, 3); $i > 0; --$i) {
@@ -456,6 +461,13 @@ final class RandomDocument
             $operations[$method] = $this->operation($shared ? [] : $variables, $method);
         }
 
+        // a method without a field of its own: the key is sent as it is written
+        $additional = $this->isV32() && $this->chance(25)
+            ? new Paths\Operations(...[
+                $this->pick(['PURGE', 'LINK', 'COPY']) => $this->operation($shared ? [] : $variables, 'other'),
+            ])
+            : null;
+
         return new Paths\Path(
             get: $operations['get'] ?? null,
             put: $operations['put'] ?? null,
@@ -466,6 +478,8 @@ final class RandomDocument
             summary: $this->chance(30) ? $this->sentence() : null,
             description: $this->chance(30) ? $this->sentence() : null,
             extensions: $this->extensions(),
+            query: $operations['query'] ?? null,
+            additionalOperations: $additional,
         );
     }
 
@@ -536,8 +550,11 @@ final class RandomDocument
 
     private function response(): Responses\Response
     {
+        // in 3.2 a response may have a summary and need not have a description
+        $short = $this->isV32() && $this->chance(30);
+
         return new Responses\Response(
-            description: $this->sentence(),
+            description: $short && $this->chance(50) ? null : $this->sentence(),
             headers: $this->chance(25)
                 ? Components\Headers::fromArray($this->chance(50)
                     ? [$this->sharedHeaderComponentName => $this->sharedHeaderComponent]
@@ -548,6 +565,7 @@ final class RandomDocument
                 ? new Links(...[$this->name() => $this->link()])
                 : null,
             extensions: $this->extensions(),
+            summary: $short ? $this->sentence() : null,
         );
     }
 

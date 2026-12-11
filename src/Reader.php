@@ -46,7 +46,7 @@ final readonly class Reader
         'securitySchemes' => 'securityScheme',
     ];
 
-    private const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+    private const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
     /** How many unread places to name in the message; the rest are only counted. */
     private const int UNREAD_SHOWN = 5;
@@ -225,13 +225,21 @@ final readonly class Reader
             static fn (Node $item): object => self::pathsReader($registry)->buildPath($item),
         );
 
-        foreach (self::METHODS as $method) {
-            if (!$node->has($method)) {
-                continue;
-            }
+        $operations = [];
 
-            $operationPointer = $pointer . '/' . $method;
-            $operationNode = $node->get($method);
+        foreach (self::METHODS as $method) {
+            if ($node->has($method)) {
+                $operations[$method] = $node->get($method);
+            }
+        }
+
+        // 3.2: the methods without a field of their own
+        foreach ($node->get('additionalOperations')->map() as $method => $operationNode) {
+            $operations['additionalOperations/' . self::escape((string) $method)] = $operationNode;
+        }
+
+        foreach ($operations as $place => $operationNode) {
+            $operationPointer = $pointer . '/' . $place;
 
             $registry->declare(
                 $operationPointer,
