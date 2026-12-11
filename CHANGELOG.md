@@ -49,6 +49,10 @@ them; the package writes and reads it field by field.
 - **`components.mediaTypes`** (`Components(mediaTypes: new MediaTypes(Events: $content))`): a
   `Content` registered there is written as a `$ref` wherever it is used, and read back as one
   object.
+- **The device authorization flow** (`Flows\DeviceAuthorizationFlow`, RFC 8628): every
+  `Flows::create…()` takes it as its last argument, and `Flows::createDeviceAuthorization()`
+  makes a scheme of it alone. An oauth2 scheme has `oauth2MetadataUrl` (RFC 8414), and any
+  scheme can be `deprecated`.
 
 ### Fixed
 

@@ -14,11 +14,14 @@ final readonly class MutualTlsSecurityScheme extends AbstractSecurityScheme
     public function __construct(
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         parent::__construct(
             type: 'mutualTLS',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 }

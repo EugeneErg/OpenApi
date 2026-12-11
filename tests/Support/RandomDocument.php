@@ -949,6 +949,21 @@ final class RandomDocument
                         description: $this->chance(40) ? $this->sentence() : null,
                     );
 
+                    // 3.2: a device flow, the server metadata, a deprecated scheme
+                    if ($this->isV32() && $this->chance(50)) {
+                        $this->schemes[$this->name()] = new Oauth2Security\Scheme(
+                            flows: Oauth2Security\Flows::createDeviceAuthorization(
+                                new Oauth2Security\Flows\DeviceAuthorizationFlow(
+                                    deviceAuthorizationUrl: 'https://example.com/oauth/device',
+                                    tokenUrl: 'https://example.com/oauth/token',
+                                    scopes: Oauth2Security\Flows\Scopes::fromArray(['device:' . $this->word() => $scope]),
+                                ),
+                            ),
+                            deprecated: $this->chance(50),
+                            oauth2MetadataUrl: 'https://example.com/.well-known/oauth-authorization-server',
+                        );
+                    }
+
                     break;
 
                 case 1:

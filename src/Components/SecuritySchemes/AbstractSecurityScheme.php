@@ -16,6 +16,8 @@ abstract readonly class AbstractSecurityScheme
         public string $type,
         public ?string $description = null,
         ?Extensions $extensions = null,
+        /** 3.2. */
+        public bool $deprecated = false,
     ) {
         $this->extensions = $extensions ?? new Extensions();
     }
@@ -33,6 +35,10 @@ abstract readonly class AbstractSecurityScheme
 
         if ($this->description !== null) {
             $result['description'] = $this->description;
+        }
+
+        if ($this->deprecated) {
+            $result['deprecated'] = true;
         }
 
         return (object) $this->extensions->appendTo($result);

@@ -1,0 +1,62 @@
+{
+    "security.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Security of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/channels": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "The channels."
+                        }
+                    },
+                    "security": [
+                        {
+                            "tv": [
+                                "tv:watch"
+                            ]
+                        },
+                        {
+                            "legacyKey": []
+                        }
+                    ]
+                }
+            }
+        },
+        "components": {
+            "securitySchemes": {
+                "tv": {
+                    "type": "oauth2",
+                    "description": "Sign in on the TV, confirm on the phone.",
+                    "flows": {
+                        "authorizationCode": {
+                            "authorizationUrl": "https://auth.example.com/authorize",
+                            "tokenUrl": "https://auth.example.com/token",
+                            "scopes": {
+                                "tv:watch": "Watch the channels"
+                            }
+                        },
+                        "deviceAuthorization": {
+                            "deviceAuthorizationUrl": "https://auth.example.com/device",
+                            "tokenUrl": "https://auth.example.com/token",
+                            "scopes": {
+                                "tv:watch": "Watch the channels"
+                            }
+                        }
+                    },
+                    "oauth2MetadataUrl": "https://auth.example.com/.well-known/oauth-authorization-server"
+                },
+                "legacyKey": {
+                    "type": "apiKey",
+                    "description": "Use the oauth2 scheme instead.",
+                    "deprecated": true,
+                    "name": "X-Api-Key",
+                    "in": "header"
+                }
+            }
+        }
+    }
+}

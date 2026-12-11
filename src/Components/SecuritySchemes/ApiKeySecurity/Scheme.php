@@ -15,11 +15,14 @@ final readonly class Scheme extends AbstractSecurityScheme
         public In $in,
         ?string $description = null,
         ?Extensions $extensions = null,
+        /** Consumers "SHOULD refrain from usage of the declared scheme" (3.2). */
+        bool $deprecated = false,
     ) {
         parent::__construct(
             type: 'apiKey',
             description: $description,
             extensions: $extensions,
+            deprecated: $deprecated,
         );
     }
 
