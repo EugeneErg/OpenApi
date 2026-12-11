@@ -36,6 +36,10 @@ them; the package writes and reads it field by field.
   most one, and refuses query parameters beside it on the same operation or its path.
 - **The cookie style** (`Cookie\SchemaParameter(style: Cookie\Style::Cookie)`) of RFC 6265, and
   **`allowReserved` on path and form-style cookie parameters**.
+- **Tags form a tree**: `Tag(summary: …, parent: $accounts, kind: 'nav')`. The parent is passed
+  as the object and written by name; the build requires a tag of that name in the tags of some
+  document of the description, and the reader refuses parents that go round in a circle.
+- **A server has a `name`**, unique within its list.
 
 ### Fixed
 

@@ -94,7 +94,7 @@ final readonly class Path
         }
 
         if ($this->servers->items !== []) {
-            $result['servers'] = $this->servers->toArray();
+            $result['servers'] = $this->servers->toArray($process);
         }
 
         if ($this->parameters->items !== []) {

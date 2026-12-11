@@ -611,6 +611,7 @@ final readonly class ComponentsReader
             description: $node->get('description')->stringOrNull(),
             variables: $variables === [] ? null : Variables::fromArray($variables),
             extensions: $node->extensions(),
+            name: $node->get('name')->stringOrNull(),
         );
     }
 

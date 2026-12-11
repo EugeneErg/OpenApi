@@ -18,6 +18,8 @@ use EugeneErg\OpenApi\Openapi;
 use EugeneErg\OpenApi\Paths;
 use EugeneErg\OpenApi\Reader;
 use EugeneErg\OpenApi\Reader\Uri;
+use EugeneErg\OpenApi\Servers;
+use EugeneErg\OpenApi\Tags;
 use EugeneErg\OpenApi\Version;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -276,6 +278,56 @@ final class Oas32Test extends TestCase
             'allowReserved on a path parameter is only available since OpenAPI 3.2',
         ];
 
+        $root = new Tags\Tag('accounts');
+        $child = new Tags\Tag('users', parent: $root);
+
+        // "The named tag MUST exist in the API description"
+        yield 'a parent tag declared nowhere' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                tags: new Tags($child),
+                version: Version::V320,
+            )]))->prepareToSave(),
+            'openapi.json/tags: Tag "users" is nested under "accounts", which is not declared',
+        ];
+
+        yield 'a parent tag in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                tags: new Tags($root, $child),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'The parent of a tag is only available since OpenAPI 3.2',
+        ];
+
+        // "circular references between parent and child tags MUST NOT be used": objects
+        // cannot form a cycle, a document can
+        yield 'tags nested under each other' => [
+            static fn () => Reader::read(self::json([
+                'openapi' => '3.2.0',
+                'info' => ['title' => 'x', 'version' => '1'],
+                'tags' => [['name' => 'a', 'parent' => 'b'], ['name' => 'b', 'parent' => 'a']],
+            ])),
+            'tag "a" is nested under itself',
+        ];
+
+        yield 'two servers of one name' => [
+            static fn () => new Servers(
+                new Servers\Server('https://a.example.com', name: 'main'),
+                new Servers\Server('https://b.example.com', name: 'main'),
+            ),
+            'Two servers are named "main"',
+        ];
+
+        yield 'a named server in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                servers: new Servers(new Servers\Server('https://a.example.com', name: 'main')),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'openapi.json/servers: The name of a server is only available since OpenAPI 3.2',
+        ];
+
         // the template of the path holds for the additional methods as for the others
         yield 'a path parameter missing on an additional method' => [
             static fn () => new Openapi(
@@ -287,6 +339,30 @@ final class Oas32Test extends TestCase
             ),
             'Operation PURGE /users/{id} has no path parameter for {id}',
         ];
+    }
+
+    /**
+     * A tag may be nested under a tag of another document of the same description: the
+     * parent is looked up by name among all of them.
+     */
+    public function testAParentTagMayLiveInAnotherDocument(): void
+    {
+        $documents = Reader::readAll([
+            'a.json' => self::json([
+                'openapi' => '3.2.0',
+                'info' => ['title' => 'A', 'version' => '1'],
+                'tags' => [['name' => 'users', 'parent' => 'accounts']],
+            ]),
+            'b.json' => self::json([
+                'openapi' => '3.2.0',
+                'info' => ['title' => 'B', 'version' => '1'],
+                'tags' => [['name' => 'accounts', 'kind' => 'nav']],
+            ]),
+        ]);
+
+        $built = (new Builder(...$documents))->encode();
+
+        self::assertStringContainsString('"parent": "accounts"', $built['a.json'] ?? '');
     }
 
     /**

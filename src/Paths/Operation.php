@@ -131,7 +131,7 @@ final readonly class Operation
         }
 
         if ($this->servers->items !== []) {
-            $result['servers'] = $this->servers->toArray();
+            $result['servers'] = $this->servers->toArray($process);
         }
 
         if ($this->callbacks->items !== []) {
