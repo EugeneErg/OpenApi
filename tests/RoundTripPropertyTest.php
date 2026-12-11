@@ -126,6 +126,8 @@ final class RoundTripPropertyTest extends TestCase
         yield '3.0' => [Version::V303];
 
         yield '3.1' => [Version::V311];
+
+        yield '3.2' => [Version::V320];
     }
 
     /**
@@ -158,7 +160,7 @@ final class RoundTripPropertyTest extends TestCase
     {
         $mutations = 0;
 
-        foreach ([Version::V303, Version::V311] as $version) {
+        foreach ([Version::V303, Version::V311, Version::V320] as $version) {
             for ($seed = 1; $seed <= 40; ++$seed) {
                 $json = self::encode((new RandomDocument($seed, $version))->build(), $seed);
 
@@ -184,7 +186,7 @@ final class RoundTripPropertyTest extends TestCase
             }
         }
 
-        self::assertSame(320, $mutations);
+        self::assertSame(480, $mutations);
     }
 
     /**

@@ -14,6 +14,7 @@ use EugeneErg\OpenApi\Paths\Operation;
 use EugeneErg\OpenApi\Tags\Tag;
 use stdClass;
 
+use function is_string;
 use function sprintf;
 use function strlen;
 
@@ -52,13 +53,13 @@ final class Registry
     }
 
     /**
-     * In 3.1 a `$ref` in a schema is an ordinary keyword; in 3.0 its siblings do not apply.
+     * In 3.1 and later a `$ref` in a schema is an ordinary keyword; in 3.0 its siblings do not apply.
      */
     public function isV31(): bool
     {
         $version = ($this->documents[$this->currentFile] ?? new Node(null))->get('openapi')->stringOrNull();
 
-        return $version !== null && str_starts_with($version, '3.1.');
+        return $version !== null && !str_starts_with($version, '3.0.');
     }
 
     public function currentFile(): string
@@ -230,6 +231,10 @@ final class Registry
         $fragment = substr($ref, $position + 1);
 
         if ($file !== '' && !isset($this->documents[$file])) {
+            $file = $this->fileBySelf($file) ?? $file;
+        }
+
+        if ($file !== '' && !isset($this->documents[$file])) {
             throw new InvalidDocumentOpenapiException(sprintf(
                 '%s: reference "%s" points at a file that was not passed to the reader.',
                 $at->path,
@@ -278,6 +283,38 @@ final class Registry
     public function document(string $fileName): Node
     {
         return $this->documents[$fileName] ?? new Node(new stdClass(), $fileName);
+    }
+
+    /**
+     * The file whose `$self` a reference denotes (3.2): the reference is resolved against
+     * the `$self` of the current document, as RFC 3986 resolves any relative reference.
+     */
+    private function fileBySelf(string $reference): ?string
+    {
+        $target = Uri::resolve($reference, $this->selfOf($this->currentFile));
+
+        if ($target === null) {
+            return null;
+        }
+
+        foreach (array_keys($this->documents) as $fileName) {
+            $self = $this->selfOf($fileName);
+
+            if ($self !== null && Uri::resolve($self, null) === $target) {
+                return $fileName;
+            }
+        }
+
+        return null;
+    }
+
+    private function selfOf(string $fileName): ?string
+    {
+        $value = $this->documents[$fileName]->value ?? null;
+
+        return $value instanceof stdClass && isset($value->{'$self'}) && is_string($value->{'$self'})
+            ? $value->{'$self'}
+            : null;
     }
 
     private function builtOperation(string $pointer): Operation

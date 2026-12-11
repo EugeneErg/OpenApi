@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Tests;
+
+use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components;
+use EugeneErg\OpenApi\Components\Schemas;
+use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
+use EugeneErg\OpenApi\Info;
+use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\Reader;
+use EugeneErg\OpenApi\Reader\Uri;
+use EugeneErg\OpenApi\Version;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * What OpenAPI 3.2 added around the schemas: the schemas themselves are the same JSON
+ * Schema 2020-12 as in 3.1, and are covered with it.
+ */
+final class Oas32Test extends TestCase
+{
+    public function testVersionsGroupIntoFeatureSets(): void
+    {
+        self::assertSame('3.2', Version::V321->featureSet());
+        self::assertTrue(Version::V320->isV31());
+        self::assertTrue(Version::V320->isV32());
+        self::assertFalse(Version::V312->isV32());
+        self::assertFalse(Version::V304->isV31());
+    }
+
+    public function testSelfIsRefusedBefore32(): void
+    {
+        $this->expectException(InvalidArgumentOpenapiException::class);
+        $this->expectExceptionMessage('$self was introduced in OpenAPI 3.2 and cannot be used with 3.1.1');
+
+        new Openapi(info: self::info(), version: Version::V311, self: 'https://example.com/openapi.json');
+    }
+
+    /**
+     * "The patch version SHOULD NOT be considered by tooling": 3.2.0 and 3.2.1 are one
+     * feature set, and documents of the two refer to each other freely.
+     */
+    public function testPatchVersionsReferToEachOther(): void
+    {
+        $user = new Schemas\Object\Schema();
+        $built = (new Builder(...[
+            'a.json' => new Openapi(
+                info: self::info(),
+                components: new Components(schemas: new Schemas\Untyped\Schemas(User: $user)),
+                version: Version::V320,
+            ),
+            'b.json' => new Openapi(
+                info: self::info(),
+                components: new Components(schemas: new Schemas\Untyped\Schemas(
+                    List: new Schemas\Array\Schema(items: $user),
+                )),
+                version: Version::V321,
+            ),
+        ]))->encode();
+
+        self::assertStringContainsString('"$ref": "a.json#/components/schemas/User"', $built['b.json'] ?? '');
+    }
+
+    /**
+     * A relative reference is resolved against the `$self` of the document it stands in,
+     * and the target is the document whose `$self` it reaches — whatever the file name.
+     */
+    public function testReferencesAreResolvedAgainstSelf(): void
+    {
+        $documents = Reader::readAll([
+            'one.json' => self::json([
+                'openapi' => '3.2.0',
+                '$self' => 'https://example.com/specs/common/types.json',
+                'info' => ['title' => 'Types', 'version' => '1'],
+                'components' => ['schemas' => ['Id' => ['type' => 'integer']]],
+            ]),
+            'two.json' => self::json([
+                'openapi' => '3.2.0',
+                '$self' => 'https://example.com/specs/v1/api.json',
+                'info' => ['title' => 'Api', 'version' => '1'],
+                'components' => ['schemas' => ['Pair' => ['type' => 'object', 'properties' => [
+                    'relative' => ['$ref' => '../common/types.json#/components/schemas/Id'],
+                    'absolute' => ['$ref' => 'https://example.com/specs/common/types.json#/components/schemas/Id'],
+                ]]]],
+            ]),
+        ]);
+
+        $id = ($documents['one.json'] ?? null)?->components->schemas->items['Id'] ?? null;
+        $pair = ($documents['two.json'] ?? null)?->components->schemas->items['Pair'] ?? null;
+
+        self::assertNotNull($id);
+        self::assertInstanceOf(Schemas\Object\Schema::class, $pair);
+        self::assertSame($id, $pair->properties->items['relative']->schema ?? null);
+        self::assertSame($id, $pair->properties->items['absolute']->schema ?? null);
+        self::assertSame('https://example.com/specs/v1/api.json', ($documents['two.json'] ?? null)?->self);
+    }
+
+    /**
+     * @dataProvider provideUriResolutionCases
+     */
+    public function testUriResolution(string $reference, ?string $base, ?string $expected): void
+    {
+        self::assertSame($expected, Uri::resolve($reference, $base));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?string}>
+     */
+    public static function provideUriResolutionCases(): iterable
+    {
+        $base = 'https://example.com/a/b/c.json';
+
+        yield 'sibling' => ['d.json', $base, 'https://example.com/a/b/d.json'];
+
+        yield 'parent' => ['../d.json', $base, 'https://example.com/a/d.json'];
+
+        yield 'dot' => ['./d.json', $base, 'https://example.com/a/b/d.json'];
+
+        yield 'root' => ['/d.json', $base, 'https://example.com/d.json'];
+
+        yield 'network path' => ['//other.org/d.json', $base, 'https://other.org/d.json'];
+
+        yield 'absolute' => ['urn:example:types', $base, 'urn:example:types'];
+
+        yield 'absolute with dots' => ['https://example.com/a/./x/../d.json', null, 'https://example.com/a/d.json'];
+
+        yield 'nothing to resolve against' => ['d.json', null, null];
+
+        yield 'relative base' => ['d.json', 'specs/c.json', null];
+    }
+
+    private static function info(): Info
+    {
+        return new Info(title: 'Example', version: '1.0.0');
+    }
+
+    /**
+     * @param array<string, mixed> $document
+     */
+    private static function json(array $document): string
+    {
+        return (string) json_encode($document);
+    }
+}

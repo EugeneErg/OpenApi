@@ -67,6 +67,21 @@ final readonly class Process
     }
 
     /**
+     * The things that appeared in 3.2: the fields around the schemas — a schema itself is
+     * the same JSON Schema 2020-12 as in 3.1.
+     */
+    public function assertV32(string $feature): void
+    {
+        if (!$this->version()->isV32()) {
+            throw new InvalidArgumentOpenapiException(sprintf(
+                '%s is only available since OpenAPI 3.2, got %s.',
+                $feature,
+                $this->version()->value,
+            ));
+        }
+    }
+
+    /**
      * The single place where a reference is resolved: the kind of target picks the lookup.
      * Used by Reference Object; there is no separate, "manual" $ref in the package.
      */
@@ -222,7 +237,7 @@ final readonly class Process
 
     /**
      * The current document first (a local reference), then the rest (a reference carrying
-     * a file name).
+     * a file name, or the `$self` of the target when it has one).
      *
      * @param callable(Openapi): ?string $callback
      */
@@ -244,7 +259,10 @@ final readonly class Process
                 if ($result !== null) {
                     $this->assertSameVersion($fileName, $item);
 
-                    return $fileName . $prefix . $result;
+                    // a document that names its own URI is addressed by it: a relative file
+                    // name is resolved against the $self of the referring document, which
+                    // need not be the place the target is published at
+                    return ($item->self ?? $fileName) . $prefix . $result;
                 }
             }
         }
@@ -264,7 +282,8 @@ final readonly class Process
      */
     private function assertSameVersion(string $fileName, Openapi $target): void
     {
-        if ($target->version === $this->openapi->version) {
+        // the patch version names no feature set: 3.1.0 and 3.1.1 are one dialect
+        if ($target->version->featureSet() === $this->openapi->version->featureSet()) {
             return;
         }
 

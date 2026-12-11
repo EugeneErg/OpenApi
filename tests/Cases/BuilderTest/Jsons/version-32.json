@@ -1,0 +1,54 @@
+{
+    "components.json": {
+        "openapi": "3.2.0",
+        "$self": "https://example.com/specs/common/components.json",
+        "info": {
+            "title": "Common",
+            "version": "1.0.0"
+        },
+        "components": {
+            "schemas": {
+                "Error": {
+                    "type": "object",
+                    "properties": {
+                        "message": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "message"
+                    ]
+                }
+            }
+        }
+    },
+    "openapi.json": {
+        "openapi": "3.2.1",
+        "$self": "https://example.com/specs/v1/openapi.json",
+        "info": {
+            "title": "Users",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/users": {
+                "get": {
+                    "responses": {
+                        "default": {
+                            "description": "An error.",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "$ref": "https://example.com/specs/common/components.json#/components/schemas/Error"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

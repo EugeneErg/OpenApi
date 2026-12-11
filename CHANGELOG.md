@@ -12,6 +12,25 @@ follow [semver](https://semver.org/).
   alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
   other words about the schema stay outside. A schema that constrains nothing takes null as it is.
 
+## [Unreleased]
+
+OpenAPI 3.2. Its schemas are the same JSON Schema 2020-12 as in 3.1, so what is new lies around
+them; the package writes and reads it field by field.
+
+### Added
+
+- **Versions 3.1.2, 3.2.0 and 3.2.1** (`Version::V312`, `V320`, `V321`). `Version::isV31()` now
+  means "3.1 or later", `isV32()` "3.2 or later", and `featureSet()` gives `3.0`, `3.1` or `3.2`.
+- **`$self`** (`new Openapi(self: …)`), the URI of a document. A reference into a document with
+  `$self` is written with that URI; the reader resolves references against the `$self` of the
+  document they stand in and finds the target by its `$self`, whatever its file name.
+
+### Fixed
+
+- **Patch versions were treated as different dialects**: documents of 3.1.0 and 3.1.1 could not
+  refer to each other. The specification says the patch version "SHOULD NOT be considered by
+  tooling"; references now cross between documents of one `major.minor`.
+
 ## [2.0.1]
 
 ### Fixed
