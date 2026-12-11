@@ -3,7 +3,31 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
-## [3.0.0] — unreleased
+## [Unreleased]
+
+### Fixed
+
+- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
+  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
+  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
+  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
+
+## [2.0.1]
+
+### Fixed
+
+- **`x-` fields beside a `$ref` were lost in 3.1.** The reader dropped them, and a schema of one
+  `allOf` was written as its member even when it had extensions of its own. In 3.1 a `$ref` is an
+  ordinary keyword, and `{$ref, x-state}` is now read and written as `{allOf: [$ref], x-state}`.
+  Found by the Immich document, whose NestJS generator marks deprecated properties this way.
+- **A boolean enumeration of `null` alone crashed the reader** with an `Error` instead of an
+  exception of the package. It is now refused as an empty enumeration, as for the other types.
+  Found by PHPStan 2.4.
+
+## [2.0.0]
+
+Published as 2.0.0 while this file still called it 3.0.0; the two sections below it, 2.1.0 and an
+earlier 2.0.0, were never tagged and are part of this release too.
 
 A major release: the signatures of the enumerations and of `Operation` have changed. Everything was
 found by two checks: running real specifications through the read → write → compare round trip
@@ -173,18 +197,6 @@ in the same wrong way.
 
 ### Fixed
 
-- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
-  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
-  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
-  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
-
-- **`x-` fields beside a `$ref` were lost in 3.1.** The reader dropped them, and a schema of one
-  `allOf` was written as its member even when it had extensions of its own. In 3.1 a `$ref` is an
-  ordinary keyword, and `{$ref, x-state}` is now read and written as `{allOf: [$ref], x-state}`.
-  Found by the Immich document, whose NestJS generator marks deprecated properties this way.
-- **A boolean enumeration of `null` alone crashed the reader** with an `Error` instead of an
-  exception of the package. It is now refused as an empty enumeration, as for the other types.
-  Found by PHPStan 2.4.
 - **A reference could cross a version boundary unnoticed.** A document of 3.0 sharing an object with
   a document of 3.1 got a `$ref` into it, and what it pointed at was written to 3.1: `type: null`
   is a legal target there and an illegal schema on the side that reads it, with nothing in the text
@@ -302,7 +314,7 @@ in the same wrong way.
 - A response component named `500` was written as `x500`.
 - A nameless unregistered parameter gave `"name": 0`.
 
-## [2.1.0]
+## 2.1.0 — not tagged, released as part of 2.0.0
 
 ### Added
 
@@ -353,7 +365,7 @@ in the same wrong way.
 - `get_object_vars()` was replaced with `Structure::vars()`: PHP casts a numeric property name to an
   int, and the array keys stopped being strings.
 
-## [2.0.0]
+## 2.0.0 draft — not tagged, released as part of 2.0.0
 
 A major release. In `1.0.0` parts of the specification were serialised wrongly or lost, so the fixes
 inevitably break compatibility.
