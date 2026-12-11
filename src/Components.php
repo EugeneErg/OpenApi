@@ -8,6 +8,7 @@ use EugeneErg\OpenApi\Components\Callbacks;
 use EugeneErg\OpenApi\Components\Examples;
 use EugeneErg\OpenApi\Components\Headers;
 use EugeneErg\OpenApi\Components\Links;
+use EugeneErg\OpenApi\Components\MediaTypes;
 use EugeneErg\OpenApi\Components\Parameters;
 use EugeneErg\OpenApi\Components\RequestBodies;
 use EugeneErg\OpenApi\Components\Responses;
@@ -34,6 +35,7 @@ final readonly class Components
     public SecuritySchemes $securitySchemes;
     public Links $links;
     public Callbacks $callbacks;
+    public MediaTypes $mediaTypes;
 
     public function __construct(
         ?Examples $examples = null,
@@ -47,8 +49,11 @@ final readonly class Components
         ?Links $links = null,
         ?Callbacks $callbacks = null,
         ?Extensions $extensions = null,
+        /** Reusable Media Type Objects (3.2). */
+        ?MediaTypes $mediaTypes = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
+        $this->mediaTypes = $mediaTypes ?? new MediaTypes();
 
         $this->schemas = $schemas ?? new Schemas();
         $this->responses = $responses ?? new Responses();
@@ -86,6 +91,7 @@ final readonly class Components
             'securitySchemes' => $this->securitySchemes->items,
             'links' => $this->links->items,
             'callbacks' => $this->callbacks->items,
+            'mediaTypes' => $this->mediaTypes->items,
         ] as $section => $items) {
             foreach (array_keys($items) as $name) {
                 if (preg_match('{^[a-zA-Z0-9._-]+$}', (string) $name) !== 1) {
@@ -190,6 +196,18 @@ final readonly class Components
             $result['pathItems'] = $this->pathItems->sourceToObject($process);
         }
 
+        if ($this->mediaTypes->items !== []) {
+            $result['mediaTypes'] = Place::in(
+                function () use ($process): stdClass {
+                    $process->assertV32('components.mediaTypes');
+
+                    return $this->mediaTypes->sourceToObject($process);
+                },
+                'components',
+                'mediaTypes',
+            );
+        }
+
         return (object) $this->extensions->appendTo($result);
     }
 
@@ -204,6 +222,7 @@ final readonly class Components
             && $this->securitySchemes->items === []
             && $this->links->items === []
             && $this->callbacks->items === []
-            && $this->pathItems->items === [];
+            && $this->pathItems->items === []
+            && $this->mediaTypes->items === [];
     }
 }

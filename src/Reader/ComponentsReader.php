@@ -12,6 +12,7 @@ use EugeneErg\OpenApi\Components\Links;
 use EugeneErg\OpenApi\Components\Links\Link;
 use EugeneErg\OpenApi\Components\Links\Link\Parameter as LinkParameter;
 use EugeneErg\OpenApi\Components\Links\Link\Parameters as LinkParameters;
+use EugeneErg\OpenApi\Components\MediaTypes;
 use EugeneErg\OpenApi\Components\Parameters\Abstract\AbstractSchemaParameter;
 use EugeneErg\OpenApi\Components\Parameters as ParameterComponents;
 use EugeneErg\OpenApi\Components\Parameters\ContentParameter;
@@ -30,6 +31,7 @@ use EugeneErg\OpenApi\Components\RequestBodies\Contents;
 use EugeneErg\OpenApi\Components\RequestBodies\Encoding;
 use EugeneErg\OpenApi\Components\RequestBodies\Encodings;
 use EugeneErg\OpenApi\Components\RequestBodies\EncodingStyle;
+use EugeneErg\OpenApi\Components\RequestBodies\PrefixEncoding;
 use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
 use EugeneErg\OpenApi\Components\Responses;
 use EugeneErg\OpenApi\Components\Responses\Response;
@@ -108,22 +110,48 @@ final readonly class ComponentsReader
         return $items === [] ? null : Examples::fromArray($items);
     }
 
+    /**
+     * A Media Type Object under its media type; a component of components.mediaTypes (3.2)
+     * or a reference to one comes back as that one object.
+     */
     public function content(Node $node, string $mediaType): Content
     {
-        if (!Contents::acceptsEncoding($mediaType)) {
-            // "SHALL only apply ... when the media type is multipart or
-            // application/x-www-form-urlencoded": here the keyword is read and dropped
-            $node->dropped('encoding');
+        $registered = $this->registered($node);
+
+        if ($registered instanceof Content) {
+            return $registered;
         }
 
-        return new Content(
-            schema: $node->has('schema') ? $this->schemas->read($node->get('schema')) : null,
-            example: $this->schemas->readValue($node->get('example')),
-            examples: $this->examples($node->get('examples')),
-            // for other media types encoding changes nothing
-            encoding: Contents::acceptsEncoding($mediaType) ? $this->encodings($node->get('encoding')) : null,
-            extensions: $node->extensions(),
-        );
+        if ($node->has('$ref')) {
+            return $this->referenced($node, Content::class);
+        }
+
+        return $this->buildContent($node, $mediaType);
+    }
+
+    /**
+     * A component of components.mediaTypes has no media type of its own: what applies to
+     * which type is decided where it is used.
+     */
+    public function buildMediaType(Node $node): Content
+    {
+        if ($node->has('$ref')) {
+            return $this->referenced($node, Content::class);
+        }
+
+        return $this->buildContent($node, null);
+    }
+
+    public function mediaTypes(Node $node): ?MediaTypes
+    {
+        $items = [];
+
+        foreach ($node->map() as $name => $item) {
+            $registered = $this->registered($item);
+            $items[$name] = $registered instanceof Content ? $registered : $this->buildMediaType($item);
+        }
+
+        return $items === [] ? null : MediaTypes::fromArray($items);
     }
 
     public function contents(Node $node): ?Contents
@@ -720,22 +748,77 @@ final readonly class ComponentsReader
         return Scopes::fromArray($items);
     }
 
+    /**
+     * @param ?string $mediaType null for a component, whose media type is not known here
+     */
+    private function buildContent(Node $node, ?string $mediaType): Content
+    {
+        // "SHALL only apply when the media type is multipart or
+        // application/x-www-form-urlencoded": for other media types the keywords are read
+        // and dropped, since they change nothing
+        $byName = $mediaType === null || Contents::acceptsEncoding($mediaType);
+        $byPosition = $mediaType === null || Contents::isMultipart($mediaType);
+
+        if (!$byName) {
+            $node->dropped('encoding');
+        }
+
+        if (!$byPosition) {
+            $node->dropped('prefixEncoding', 'itemEncoding');
+        }
+
+        return new Content(
+            schema: $node->has('schema') ? $this->schemas->read($node->get('schema')) : null,
+            example: $this->schemas->readValue($node->get('example')),
+            examples: $this->examples($node->get('examples')),
+            encoding: $byName ? $this->encodings($node->get('encoding')) : null,
+            extensions: $node->extensions(),
+            itemSchema: $node->has('itemSchema') ? $this->schemas->read($node->get('itemSchema')) : null,
+            prefixEncoding: $byPosition ? $this->prefixEncoding($node->get('prefixEncoding')) : null,
+            itemEncoding: $byPosition && $node->has('itemEncoding') ? $this->encoding($node->get('itemEncoding')) : null,
+        );
+    }
+
     private function encodings(Node $node): ?Encodings
     {
         $items = [];
 
         foreach ($node->map() as $property => $item) {
-            $items[$property] = new Encoding(
-                contentType: $item->get('contentType')->stringOrNull(),
-                explode: $item->has('explode') ? $item->get('explode')->bool() : null,
-                allowReserved: $item->has('allowReserved') ? $item->get('allowReserved')->bool() : null,
-                style: $this->style(EncodingStyle::class, $item),
-                headers: $this->headers($item->get('headers')),
-                extensions: $item->extensions(),
-            );
+            $items[$property] = $this->encoding($item);
         }
 
         return $items === [] ? null : Encodings::fromArray($items);
+    }
+
+    private function prefixEncoding(Node $node): ?PrefixEncoding
+    {
+        if ($node->isMissing()) {
+            return null;
+        }
+
+        $items = [];
+
+        foreach ($node->list() as $item) {
+            $items[] = $this->encoding($item);
+        }
+
+        return new PrefixEncoding(...$items);
+    }
+
+    private function encoding(Node $node): Encoding
+    {
+        return new Encoding(
+            contentType: $node->get('contentType')->stringOrNull(),
+            explode: $node->has('explode') ? $node->get('explode')->bool() : null,
+            allowReserved: $node->has('allowReserved') ? $node->get('allowReserved')->bool() : null,
+            style: $this->style(EncodingStyle::class, $node),
+            headers: $this->headers($node->get('headers')),
+            extensions: $node->extensions(),
+            // 3.2: encodings nest, "in the same manner as the Media Type Object's"
+            encoding: $this->encodings($node->get('encoding')),
+            prefixEncoding: $this->prefixEncoding($node->get('prefixEncoding')),
+            itemEncoding: $node->has('itemEncoding') ? $this->encoding($node->get('itemEncoding')) : null,
+        );
     }
 
     private function contentParameter(Node $node): ContentParameter

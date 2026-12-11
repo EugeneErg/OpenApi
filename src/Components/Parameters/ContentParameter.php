@@ -34,7 +34,9 @@ final readonly class ContentParameter extends AbstractParameter
     public function toObject(Process $process): stdClass
     {
         $result = [
-            'content' => (object) [$this->mimeType => $this->content->toObject($process)],
+            'content' => (object) [
+                $this->mimeType => $process->findMediaType($this->content) ?? $this->content->toObject($process),
+            ],
         ];
 
         if ($this->description !== null) {

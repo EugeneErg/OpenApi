@@ -11,6 +11,7 @@ use EugeneErg\OpenApi\Components\Parameters\Abstract\AbstractSchemaParameter;
 use EugeneErg\OpenApi\Components\Parameters\ContentParameter;
 use EugeneErg\OpenApi\Components\Parameters\CustomParameter;
 use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderSchemaParameter;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
 use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
 use EugeneErg\OpenApi\Components\Responses\Response;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
@@ -117,6 +118,11 @@ final readonly class Process
     public function findLink(Link $value): ?stdClass
     {
         return $this->toRef(static fn (Openapi $openapi) => $openapi->findLink($value), 'links');
+    }
+
+    public function findMediaType(Content $value): ?stdClass
+    {
+        return $this->toRef(static fn (Openapi $openapi) => $openapi->findMediaType($value), 'mediaTypes');
     }
 
     public function findHeader(ContentParameter|HeaderSchemaParameter $value): ?stdClass
