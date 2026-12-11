@@ -3,7 +3,7 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0]
 
 ### Fixed
 
@@ -12,7 +12,7 @@ follow [semver](https://semver.org/).
   alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
   other words about the schema stay outside. A schema that constrains nothing takes null as it is.
 
-## [Unreleased]
+## [2.1.0]
 
 OpenAPI 3.2. Its schemas are the same JSON Schema 2020-12 as in 3.1, so what is new lies around
 them; the package writes and reads it field by field.
