@@ -23,6 +23,7 @@ use EugeneErg\OpenApi\Components\Parameters\Parameter;
 use EugeneErg\OpenApi\Components\Parameters\Parameters as OperationParameters;
 use EugeneErg\OpenApi\Components\Parameters\Path;
 use EugeneErg\OpenApi\Components\Parameters\Query;
+use EugeneErg\OpenApi\Components\Parameters\Querystring;
 use EugeneErg\OpenApi\Components\RequestBodies;
 use EugeneErg\OpenApi\Components\RequestBodies\Content;
 use EugeneErg\OpenApi\Components\RequestBodies\Contents;
@@ -343,6 +344,7 @@ final readonly class ComponentsReader
         $cookies = [];
         $paths = [];
         $queries = [];
+        $querystrings = [];
 
         foreach ($node->list() as $item) {
             [$in, $name, $parameter] = $this->parameter($item);
@@ -358,6 +360,8 @@ final readonly class ComponentsReader
                     $cookies[$name] = $stored;
                 } elseif ($in === In::Path) {
                     $paths[$name] = $stored;
+                } elseif ($in === In::Querystring) {
+                    $querystrings[$name] = $stored;
                 } else {
                     $queries[$name] = $stored;
                 }
@@ -376,7 +380,7 @@ final readonly class ComponentsReader
             }
         }
 
-        if ($headers === [] && $cookies === [] && $paths === [] && $queries === []) {
+        if ($headers === [] && $cookies === [] && $paths === [] && $queries === [] && $querystrings === []) {
             return null;
         }
 
@@ -385,6 +389,7 @@ final readonly class ComponentsReader
             cookies: $cookies === [] ? null : Cookie\Cookies::fromArray($cookies),
             paths: $paths === [] ? null : Path\Paths::fromArray($paths),
             queries: $queries === [] ? null : Query\Queries::fromArray($queries),
+            querystring: $querystrings === [] ? null : Querystring\Querystrings::fromArray($querystrings),
         );
     }
 
@@ -457,6 +462,7 @@ final readonly class ComponentsReader
                 ...$shared,
                 explode: $explode,
                 style: $this->style(Path\Style::class, $node) ?? Path\Style::Simple,
+                allowReserved: $node->get('allowReserved')->boolOr(false),
             ),
             In::Header => new Header\SchemaParameter(
                 ...$shared,
@@ -467,7 +473,13 @@ final readonly class ComponentsReader
                 ...$shared,
                 explode: $explode,
                 required: $node->get('required')->boolOr(false),
+                style: $this->style(Cookie\Style::class, $node) ?? Cookie\Style::Form,
+                allowReserved: $node->get('allowReserved')->boolOr(false),
             ),
+            In::Querystring => throw new InvalidDocumentOpenapiException(sprintf(
+                '%s: a querystring parameter "MUST be specified using the content field".',
+                $node->path,
+            )),
         }];
     }
 
@@ -484,13 +496,14 @@ final readonly class ComponentsReader
 
     public function buildParameterComponent(Node $node): Parameter
     {
-        [, $name, $parameter] = $this->parameter($node);
+        [$in, $name, $parameter] = $this->parameter($node);
 
-        if ($parameter instanceof ContentParameter) {
-            throw $node->unexpected('a schema parameter: content parameters are stored per usage');
-        }
-
-        return new Parameter($name, $parameter);
+        // a ContentParameter does not know its own location: the registration keeps it,
+        // and a use of the component is matched by the pair
+        return new Parameter(
+            $name,
+            $parameter instanceof ContentParameter ? new CustomParameter($in, $parameter) : $parameter,
+        );
     }
 
     public function parameterComponents(Node $node): ?ParameterComponents
@@ -748,7 +761,7 @@ final readonly class ComponentsReader
     private function inOf(Node $node): In
     {
         return In::tryFrom($node->get('in')->string())
-            ?? throw $node->get('in')->unexpected('query, path, header or cookie');
+            ?? throw $node->get('in')->unexpected('query, querystring, path, header or cookie');
     }
 
     /**

@@ -16,6 +16,10 @@ final class CustomParameter
 
     public function toObject(Process $process): stdClass
     {
+        if ($this->in === In::Querystring) {
+            $process->assertV32('A querystring parameter');
+        }
+
         return (object) array_merge(Structure::vars($this->contentParameter->toObject($process)), ['in' => $this->in->value]);
     }
 }

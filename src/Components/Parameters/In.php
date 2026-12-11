@@ -10,4 +10,7 @@ enum In: string
     case Header = 'header';
     case Path = 'path';
     case Cookie = 'cookie';
+
+    /** The whole query string as one value (3.2), described by `content`. */
+    case Querystring = 'querystring';
 }

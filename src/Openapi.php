@@ -103,6 +103,7 @@ final readonly class Openapi
         $this->operationIndex = $this->indexOperations();
 
         $this->assertPathParameters();
+        $this->assertQueryForms();
     }
 
     public function toObject(Process $process): stdClass
@@ -437,6 +438,35 @@ final readonly class Openapi
                 $since,
                 $version->value,
             ));
+        }
+    }
+
+    /**
+     * A querystring parameter "MUST NOT appear in the same operation (or in the
+     * operation's path-item) as any `in: query` parameters". Within one list Parameters
+     * refuses that itself; here the two levels are put together.
+     */
+    private function assertQueryForms(): void
+    {
+        $items = [...array_values($this->paths->items), ...array_values($this->webhooks->items)];
+
+        foreach ([...$items, ...array_values($this->components->pathItems->items)] as $path) {
+            if (!$path instanceof Path) {
+                continue;
+            }
+
+            $shared = $path->parameters;
+
+            foreach (self::operationsOf($path) as $operation) {
+                $own = $operation->parameters;
+
+                $whole = OperationParameters::isUsed($shared->querystring) || OperationParameters::isUsed($own->querystring);
+                $parts = OperationParameters::isUsed($shared->queries) || OperationParameters::isUsed($own->queries);
+
+                if ($whole && $parts) {
+                    throw OperationParameters::bothQueryForms();
+                }
+            }
         }
     }
 

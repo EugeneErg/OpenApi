@@ -31,9 +31,17 @@ them; the package writes and reads it field by field.
   operations as it reaches the others, and the path template is checked against them too.
 - **A response may have a `summary`**, and its `description` is optional since 3.2
   (`Response::$description` became `?string`; before 3.2 the build still requires it).
+- **`in: querystring`** — the whole query string as one value: `Parameters(querystring: new
+  Querystring\Querystrings(criteria: $contentParameter))`. It takes only a `ContentParameter`, at
+  most one, and refuses query parameters beside it on the same operation or its path.
+- **The cookie style** (`Cookie\SchemaParameter(style: Cookie\Style::Cookie)`) of RFC 6265, and
+  **`allowReserved` on path and form-style cookie parameters**.
 
 ### Fixed
 
+- **A content parameter in `components.parameters` could not be read**, although the builder
+  writes one and the specification allows it; the reader now keeps its location in the
+  registration. Querystring parameters, which always have `content`, depend on it.
 - **Patch versions were treated as different dialects**: documents of 3.1.0 and 3.1.1 could not
   refer to each other. The specification says the patch version "SHOULD NOT be considered by
   tooling"; references now cross between documents of one `major.minor`.

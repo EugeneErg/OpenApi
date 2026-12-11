@@ -24,6 +24,8 @@ final readonly class SchemaParameter extends AbstractSchemaParameter
         bool $deprecated = false,
         public Style $style = Style::Simple,
         ?Extensions $extensions = null,
+        /** 3.2: reserved characters pass unencoded, as with a query parameter. */
+        public bool $allowReserved = false,
     ) {
         parent::__construct(
             in: Components\Parameters\In::Path,
@@ -44,6 +46,14 @@ final readonly class SchemaParameter extends AbstractSchemaParameter
 
         if ($this->style !== Style::Simple || $process->verbose) {
             $result->style = $this->style->value;
+        }
+
+        if ($this->allowReserved) {
+            $process->assertV32('allowReserved on a path parameter');
+        }
+
+        if ($this->allowReserved || ($process->verbose && $process->version()->isV32())) {
+            $result->allowReserved = $this->allowReserved;
         }
 
         return (object) $this->extensions->appendTo($result);

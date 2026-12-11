@@ -640,6 +640,7 @@ final class RandomDocument
                     schema: $this->schema(1),
                     style: $this->chance(20) ? Parameters\Path\Style::Label : Parameters\Path\Style::Simple,
                     description: $this->chance(30) ? $this->sentence() : null,
+                    allowReserved: $this->isV32() && $this->chance(20),
                 );
         }
 
@@ -682,7 +683,12 @@ final class RandomDocument
                 0 => new Parameters\Cookie\Cookies($this->sharedCookieParameter),
                 1 => Parameters\Cookie\Cookies::fromArray([$this->name() => $this->contentParameter()]),
                 2, 3 => Parameters\Cookie\Cookies::fromArray([
-                    $this->name() => new Parameters\Cookie\SchemaParameter(schema: $this->schema(1)),
+                    $this->name() => new Parameters\Cookie\SchemaParameter(
+                        schema: $this->schema(1),
+                        style: $this->isV32() && $this->chance(50)
+                            ? Parameters\Cookie\Style::Cookie
+                            : Parameters\Cookie\Style::Form,
+                    ),
                 ]),
                 default => null,
             },

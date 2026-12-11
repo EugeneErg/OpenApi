@@ -7,6 +7,8 @@ namespace Tests;
 use Closure;
 use EugeneErg\OpenApi\Builder;
 use EugeneErg\OpenApi\Components;
+use EugeneErg\OpenApi\Components\Parameters;
+use EugeneErg\OpenApi\Components\RequestBodies;
 use EugeneErg\OpenApi\Components\Responses;
 use EugeneErg\OpenApi\Components\Schemas;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
@@ -168,6 +170,110 @@ final class Oas32Test extends TestCase
                 Version::V303,
             ),
             'The summary of a response is only available since OpenAPI 3.2, got 3.0.3',
+        ];
+
+        $whole = new Parameters\ContentParameter('application/json', new RequestBodies\Content());
+        $part = new Parameters\Query\SchemaParameter(new Schemas\String\Schema());
+
+        // "MUST NOT appear in the same operation (or in the operation's path-item) as any
+        // `in: "query"` parameters"
+        yield 'querystring beside query' => [
+            static fn () => new Parameters\Parameters(
+                queries: new Parameters\Query\Queries(name: $part),
+                querystring: new Parameters\Querystring\Querystrings(all: $whole),
+            ),
+            'cannot be combined with query parameters',
+        ];
+
+        yield 'querystring on the operation, query on its path' => [
+            static fn () => new Openapi(
+                info: self::info(),
+                paths: new Paths(...['/users' => new Paths\Path(
+                    get: new Paths\Operation(
+                        responses: new Responses(x200: new Responses\Response(description: 'OK')),
+                        parameters: new Parameters\Parameters(
+                            querystring: new Parameters\Querystring\Querystrings(all: $whole),
+                        ),
+                    ),
+                    parameters: new Parameters\Parameters(queries: new Parameters\Query\Queries(name: $part)),
+                )]),
+                version: Version::V320,
+            ),
+            'cannot be combined with query parameters',
+        ];
+
+        // "MUST NOT appear more than once"
+        yield 'two querystring parameters' => [
+            static fn () => new Parameters\Querystring\Querystrings(one: $whole, two: $whole),
+            'at most one of it',
+        ];
+
+        yield 'querystring in 3.1' => [
+            static fn () => self::build(new Paths\Path(get: new Paths\Operation(
+                responses: new Responses(x200: new Responses\Response(description: 'OK')),
+                parameters: new Parameters\Parameters(querystring: new Parameters\Querystring\Querystrings(all: $whole)),
+            )), Version::V311),
+            'A querystring parameter is only available since OpenAPI 3.2',
+        ];
+
+        yield 'a querystring component in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(parameters: new Parameters(
+                    All: new Parameters\Parameter('all', new Parameters\CustomParameter(Parameters\In::Querystring, $whole)),
+                )),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'A querystring parameter is only available since OpenAPI 3.2',
+        ];
+
+        yield 'a querystring without content' => [
+            static fn () => Reader::read(self::json([
+                'openapi' => '3.2.0',
+                'info' => ['title' => 'x', 'version' => '1'],
+                'paths' => ['/a' => ['get' => [
+                    'parameters' => [['name' => 'q', 'in' => 'querystring', 'schema' => ['type' => 'string']]],
+                    'responses' => ['200' => ['description' => 'OK']],
+                ]]],
+            ])),
+            'a querystring parameter "MUST be specified using the content field"',
+        ];
+
+        yield 'the cookie style in 3.1' => [
+            static fn () => self::build(new Paths\Path(get: new Paths\Operation(
+                responses: new Responses(x200: new Responses\Response(description: 'OK')),
+                parameters: new Parameters\Parameters(cookies: new Parameters\Cookie\Cookies(
+                    session: new Parameters\Cookie\SchemaParameter(
+                        new Schemas\String\Schema(),
+                        style: Parameters\Cookie\Style::Cookie,
+                    ),
+                )),
+            )), Version::V311),
+            'The cookie style is only available since OpenAPI 3.2',
+        ];
+
+        // it "only applies to in and style values that automatically percent-encode"
+        yield 'allowReserved with the cookie style' => [
+            static fn () => new Parameters\Cookie\SchemaParameter(
+                new Schemas\String\Schema(),
+                style: Parameters\Cookie\Style::Cookie,
+                allowReserved: true,
+            ),
+            'allowReserved applies only to cookies of the form style',
+        ];
+
+        yield 'allowReserved on a path parameter in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                paths: new Paths(...['/files/{path}' => new Paths\Path(
+                    get: new Paths\Operation(responses: new Responses(x200: new Responses\Response(description: 'OK'))),
+                    parameters: new Parameters\Parameters(paths: new Parameters\Path\Paths(
+                        path: new Parameters\Path\SchemaParameter(new Schemas\String\Schema(), allowReserved: true),
+                    )),
+                )]),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'allowReserved on a path parameter is only available since OpenAPI 3.2',
         ];
 
         // the template of the path holds for the additional methods as for the others
