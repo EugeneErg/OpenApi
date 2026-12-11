@@ -1,6 +1,6 @@
 # eugene-erg/open-api
 
-An object-oriented builder of **OpenAPI 3.0 and 3.1** specifications for PHP 8.3+.
+An object-oriented builder of **OpenAPI 3.0, 3.1 and 3.2** specifications for PHP 8.3+.
 
 **Documentation:** https://eugeneerg.github.io/open-api-docs/: guides, recipes, a comparison with the other PHP packages.
 
@@ -16,10 +16,11 @@ files of a specification too.
   `$userSchema` in ten places gives ten references to one schema.
 - **Multi-file specifications.** `components.yaml` + `paths.yaml`, with references such as
   `components.yaml#/components/schemas/User`.
-- **Every security scheme**: `apiKey`, `http basic`, `http bearer`, `oauth2` (all four flows),
-  `openIdConnect`.
-- **Two dialects.** 3.0 and 3.1 differ in how `nullable` and the exclusive bounds are written — the
-  package picks the right form itself, and the schema objects stay the same.
+- **Every security scheme**: `apiKey`, `http basic`, `http bearer`, `oauth2` (all five flows),
+  `openIdConnect`, `mutualTLS`.
+- **Three versions.** 3.0 and 3.1 differ in how `nullable` and the exclusive bounds are written — the
+  package picks the right form itself, and the schema objects stay the same. 3.2 adds fields around
+  the schemas, and each of them is refused in a document of an earlier version.
 - **Named arguments as keys.** `new Schemas(User: $user)` instead of arrays of strings.
 - **`format` on any type.** JSON Schema declares it an optional annotation, so `format: uri-map` on
   an object is kept; strings and numbers have an enum of the known values.
@@ -484,6 +485,50 @@ new Openapi(
     ]),
 );
 ```
+
+## OpenAPI 3.2
+
+3.2 keeps the schemas of 3.1 and adds what lies around them. Everything below is refused, with its
+place, in a document of an earlier version:
+
+```php
+use EugeneErg\OpenApi\Components\RequestBodies;
+use EugeneErg\OpenApi\Paths;
+use EugeneErg\OpenApi\Tags;
+
+$accounts = new Tags\Tag('accounts', summary: 'Accounts', kind: 'nav');
+$users = new Tags\Tag('users', parent: $accounts, kind: 'nav');        // a tree of tags
+
+$search = new Paths\Operation(
+    responses: new Responses(x200: new Responses\Response(
+        summary: 'Matches',                                               // description is optional
+        content: RequestBodies\Contents::fromArray([
+            'application/jsonl' => new RequestBodies\Content(itemSchema: $user), // one line, one user
+        ]),
+    )),
+    tags: new Tags($users),
+);
+
+new Openapi(
+    info: $info,
+    paths: new Paths(...[
+        '/users' => new Paths\Path(
+            query: $search,                                                // the QUERY method
+            additionalOperations: new Paths\Operations(PURGE: $purge),    // any other method
+        ),
+    ]),
+    tags: new Tags($accounts, $users),
+    version: Version::V320,
+    self: 'https://example.com/specs/users.json',                         // references use it
+);
+```
+
+Also new: `in: querystring` parameters (`Parameters(querystring: …)`), the `cookie` style,
+`components.mediaTypes`, positional and nested encodings (`prefixEncoding`, `itemEncoding`), the
+device authorization flow, `oauth2MetadataUrl` and `deprecated` on security schemes,
+`Example(dataValue:, serializedValue:)`, `Discriminator(defaultMapping:)`, `Xml(nodeType:)` and
+`Server(name:)`. Documents of `3.2.0` and `3.2.1` refer to each other freely: the patch version names
+no feature set.
 
 ## Servers
 

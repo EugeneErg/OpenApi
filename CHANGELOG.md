@@ -3,16 +3,7 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
-## [Unreleased]
-
-### Fixed
-
-- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
-  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
-  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
-  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
-
-## [Unreleased]
+## [2.1.0]
 
 OpenAPI 3.2. Its schemas are the same JSON Schema 2020-12 as in 3.1, so what is new lies around
 them; the package writes and reads it field by field.
@@ -53,9 +44,19 @@ them; the package writes and reads it field by field.
   `Flows::create…()` takes it as its last argument, and `Flows::createDeviceAuthorization()`
   makes a scheme of it alone. An oauth2 scheme has `oauth2MetadataUrl` (RFC 8414), and any
   scheme can be `deprecated`.
+- **Examples as data and as sent**: `Example(dataValue: …, serializedValue: …)`, with the
+  exclusions the specification sets between them, `value` and `externalValue`.
+- **`Discriminator(defaultMapping: $schema)`**, a registered schema written as its reference.
+  The reader accepts schema names in `mapping` and `defaultMapping` too, not only references.
+- **`Xml(nodeType: NodeType::Attribute)`** — `element`, `attribute`, `text`, `cdata`, `none` —
+  which replaces the deprecated `attribute` and `wrapped` and excludes them.
 
 ### Fixed
 
+- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
+  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
+  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
+  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
 - **A content parameter in `components.parameters` could not be read**, although the builder
   writes one and the specification allows it; the reader now keeps its location in the
   registration. Querystring parameters, which always have `content`, depend on it.

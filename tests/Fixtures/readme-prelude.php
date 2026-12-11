@@ -33,11 +33,14 @@ use EugeneErg\OpenApi\Securities;
 use EugeneErg\OpenApi\Serialization\JsonEncoder;
 use EugeneErg\OpenApi\Serialization\YamlEncoder;
 use EugeneErg\OpenApi\Servers;
+use EugeneErg\OpenApi\Tags;
 use EugeneErg\OpenApi\Version;
 
 $info = new Info(title: 'Example API', version: '1.0.0');
 $generalError = new Responses\Response(description: 'Error');
 $notFound = new Responses\Response(description: 'Not found');
+$user = new Schemas\Object\Schema();
+$purge = new Paths\Operation(responses: new Responses(x204: new Responses\Response(description: 'Purged')));
 $dog = new Schemas\Object\Schema(properties: new Schemas\Object\Properties());
 $cat = new Schemas\Object\Schema(properties: new Schemas\Object\Properties());
 $schemas = new Schemas\Untyped\Schemas(Dog: $dog, Cat: $cat);

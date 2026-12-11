@@ -1,0 +1,138 @@
+{
+    "examples.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Examples of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/pets": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "The pets.",
+                            "content": {
+                                "application/xml": {
+                                    "schema": {
+                                        "type": "array",
+                                        "xml": {
+                                            "name": "pets",
+                                            "nodeType": "element"
+                                        },
+                                        "items": {
+                                            "$ref": "#/components/schemas/Pet"
+                                        }
+                                    },
+                                    "examples": {
+                                        "one": {
+                                            "summary": "A single cat",
+                                            "dataValue": [
+                                                {
+                                                    "petType": "cat",
+                                                    "name": "Tom"
+                                                }
+                                            ],
+                                            "serializedValue": "<pets><pet petType=\"cat\" name=\"Tom\"/></pets>"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "parameters": [
+                        {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "examples": {
+                                "two": {
+                                    "dataValue": [
+                                        "small",
+                                        "grey"
+                                    ],
+                                    "serializedValue": "tags=small&tags=grey"
+                                }
+                            },
+                            "name": "tags",
+                            "in": "query"
+                        }
+                    ]
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "Pet": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/components/schemas/Cat"
+                        },
+                        {
+                            "$ref": "#/components/schemas/Dog"
+                        },
+                        {
+                            "$ref": "#/components/schemas/OtherPet"
+                        }
+                    ],
+                    "discriminator": {
+                        "propertyName": "petType",
+                        "mapping": {
+                            "cat": "#/components/schemas/Cat",
+                            "dog": "#/components/schemas/Dog"
+                        },
+                        "defaultMapping": "#/components/schemas/OtherPet"
+                    }
+                },
+                "Cat": {
+                    "type": "object",
+                    "properties": {
+                        "petType": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string",
+                            "xml": {
+                                "nodeType": "attribute"
+                            }
+                        }
+                    },
+                    "required": [
+                        "petType"
+                    ]
+                },
+                "Dog": {
+                    "type": "object",
+                    "properties": {
+                        "petType": {
+                            "type": "string"
+                        },
+                        "bark": {
+                            "type": "string",
+                            "xml": {
+                                "nodeType": "cdata"
+                            }
+                        }
+                    },
+                    "required": [
+                        "petType"
+                    ]
+                },
+                "OtherPet": {
+                    "type": "object",
+                    "xml": {
+                        "name": "pet",
+                        "nodeType": "element"
+                    },
+                    "properties": {
+                        "petType": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

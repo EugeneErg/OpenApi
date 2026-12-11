@@ -10,6 +10,7 @@ use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractValues;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Access;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Discriminator;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\JsonValue;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\NodeType;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Resource;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Vocabularies;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Xml;
@@ -787,16 +788,32 @@ final readonly class SchemaReader
         $mapping = [];
 
         foreach ($node->get('mapping')->map() as $key => $item) {
-            $mapping[$key] = $this->registry->resolveSchema(
-                $this->registry->pointerOf($item->string(), $item),
-            );
+            $mapping[$key] = $this->mappingTarget($item);
         }
+
+        $default = $node->get('defaultMapping');
 
         return new Discriminator(
             propertyName: $node->get('propertyName')->string(),
             mapping: $mapping === [] ? null : UntypedSchemas::fromArray($mapping),
             extensions: $node->extensions(),
+            defaultMapping: $default->isMissing() ? null : $this->mappingTarget($default),
         );
+    }
+
+    /**
+     * A value of `mapping` or `defaultMapping` is a schema name or a URI reference; one
+     * that could be both "is RECOMMENDED" to be "treated as a schema name". A name has no
+     * `#`, a reference to a schema always has one.
+     */
+    private function mappingTarget(Node $item): AbstractSchema
+    {
+        $value = $item->string();
+        $ref = str_contains($value, '#')
+            ? $value
+            : '#/components/schemas/' . str_replace(['~', '/'], ['~0', '~1'], $value);
+
+        return $this->registry->resolveSchema($this->registry->pointerOf($ref, $item));
     }
 
     private function readAccess(Node $node): ?Access
@@ -833,6 +850,10 @@ final readonly class SchemaReader
             attribute: $node->get('attribute')->boolOr(false),
             wrapped: $node->get('wrapped')->boolOr(false),
             extensions: $node->extensions(),
+            nodeType: $node->has('nodeType')
+                ? (NodeType::tryFrom($node->get('nodeType')->string())
+                    ?? throw $node->get('nodeType')->unexpected('element, attribute, text, cdata or none'))
+                : null,
         );
     }
 }

@@ -97,6 +97,8 @@ final readonly class ComponentsReader
             description: $node->get('description')->stringOrNull(),
             externalValue: $node->get('externalValue')->stringOrNull(),
             extensions: $node->extensions(),
+            dataValue: $this->schemas->readValue($node->get('dataValue')),
+            serializedValue: $node->get('serializedValue')->stringOrNull(),
         );
     }
 
