@@ -173,6 +173,11 @@ in the same wrong way.
 
 ### Fixed
 
+- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
+  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
+  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
+  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
+
 - **`x-` fields beside a `$ref` were lost in 3.1.** The reader dropped them, and a schema of one
   `allOf` was written as its member even when it had extensions of its own. In 3.1 a `$ref` is an
   ordinary keyword, and `{$ref, x-state}` is now read and written as `{allOf: [$ref], x-state}`.

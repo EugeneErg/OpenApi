@@ -18,11 +18,20 @@ use EugeneErg\OpenApi\Process;
 use EugeneErg\OpenApi\Serialization\Structure;
 use stdClass;
 
+use function array_keys;
+use function array_values;
 use function count;
+use function in_array;
 use function is_array;
+use function str_starts_with;
 
 final readonly class Schema extends AbstractConditionSchema
 {
+    /** keywords that describe a schema and constrain nothing */
+    private const array ANNOTATIONS = [
+        'title', 'description', 'deprecated', 'readOnly', 'writeOnly', 'externalDocs', 'xml', 'default', 'example', 'examples',
+    ];
+
     public function __construct(
         ?string $title = null,
         ?string $description = null,
@@ -76,6 +85,10 @@ final readonly class Schema extends AbstractConditionSchema
     {
         $result = parent::toObject($process);
 
+        if ($this->nullable && $process->version()->isV31()) {
+            $result = self::orNull($result);
+        }
+
         // a schema that is one allOf with a single member is that member itself — unless it
         // carries x- fields of its own, which the member would lose
         if (
@@ -92,5 +105,35 @@ final readonly class Schema extends AbstractConditionSchema
         }
 
         return (object) $this->extensions->appendTo($result);
+    }
+
+    /**
+     * Null beside what the schema says, in 3.1: a schema without a type has no second type to take null, and
+     * 3.1 has no nullable flag. What constrains goes into one alternative, null into the other; the words about
+     * the schema stay where they are. A schema that says nothing takes null as it is.
+     */
+    private static function orNull(stdClass $result): stdClass
+    {
+        $annotations = $constraints = [];
+
+        foreach (Structure::vars($result) as $key => $value) {
+            if (in_array($key, self::ANNOTATIONS, true) || str_starts_with($key, 'x-')) {
+                $annotations[$key] = $value;
+            } else {
+                $constraints[$key] = $value;
+            }
+        }
+
+        if ($constraints === []) {
+            return $result;
+        }
+
+        // one allOf of one schema is that schema
+        $allOf = $constraints['allOf'] ?? null;
+        $constrained = count($constraints) === 1 && is_array($allOf) && count($allOf) === 1
+            ? array_values($allOf)[0]
+            : (object) $constraints;
+
+        return (object) ($annotations + ['anyOf' => [$constrained, (object) ['type' => 'null']]]);
     }
 }
