@@ -74,7 +74,7 @@ final readonly class DeferredSchema extends AbstractSchema
 
         if ($result === null) {
             throw new InvalidSchemaOpenapiException(
-                'A deferred schema must point at a schema registered in components.schemas or in $defs, '
+                'A deferred schema must point at a schema registered in components.schemas or in $defs, or kept in a file of its own, '
                 . 'otherwise the reference cannot be expressed as $ref.',
             );
         }

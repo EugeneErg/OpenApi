@@ -79,7 +79,7 @@ readonly class PathItems
         $result = [];
 
         foreach ($this->items as $name => $path) {
-            $result[$name] = Place::in(static fn (): stdClass => $path->toObject($process), $name);
+            $result[$name] = Place::in(static fn (): stdClass => $process->fragmentRef($path) ?? $path->toObject($process), $name);
         }
 
         return (object) $result;

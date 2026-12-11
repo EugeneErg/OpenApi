@@ -31,7 +31,7 @@ final readonly class MediaTypes
         $result = [];
 
         foreach ($this->items as $name => $item) {
-            $result[$name] = Place::in(static fn (): stdClass => $item->toObject($process), $name);
+            $result[$name] = Place::in(static fn (): stdClass => $process->fragmentRef($item) ?? $item->toObject($process), $name);
         }
 
         return (object) $result;

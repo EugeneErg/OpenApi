@@ -37,15 +37,16 @@ if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory
     exit(2);
 }
 
-foreach ((array) glob($directory . '/*') as $stale) {
-    @unlink((string) $stale);
-}
+// a previous run is taken away whole: a split case leaves directories behind
+exec(sprintf('rm -rf %s/*', escapeshellarg($directory)));
 
 $config = $directory . '/struct-only.yaml';
 
-file_put_contents($config, "rules:\n  struct: error\n");
+// the structure, and that every reference leads somewhere: across files too
+file_put_contents($config, "rules:\n  struct: error\n  no-unresolved-refs: error\n");
 
 $written = 0;
+$roots = [];
 
 foreach ((array) glob(__DIR__ . '/../tests/Cases/BuilderTest/Objects/*.php') as $path) {
     $path = (string) $path;
@@ -56,23 +57,33 @@ foreach ((array) glob(__DIR__ . '/../tests/Cases/BuilderTest/Objects/*.php') as 
         continue;
     }
 
-    /** @var array<string, Openapi> $documents */
+    /** @var array<string, object> $documents */
     $builder = new Builder(...$documents);
 
     // both formats: YAML is written by an encoder of our own, and JSON will not show its
     // mistakes; and both forms: the verbose one writes out the defaults, and getting
-    // those wrong is just as easy
+    // those wrong is just as easy. Every variant gets a directory of its own, the files
+    // keep their names and paths in it: in a split description they refer to each other.
+    // A YAML file keeps the name `.json` the references use — YAML is read the same way.
     foreach ([false, true] as $verbose) {
-        $suffix = $verbose ? '--verbose' : '';
+        foreach (['json' => null, 'yaml' => new YamlEncoder()] as $format => $encoder) {
+            $variant = sprintf('%s--%s%s', $case, $format, $verbose ? '--verbose' : '');
 
-        foreach ($builder->encode('', null, $verbose) as $name => $content) {
-            file_put_contents(sprintf('%s/%s--%s%s.json', $directory, $case, basename($name, '.json'), $suffix), $content);
-            ++$written;
-        }
+            foreach ($builder->encode('', $encoder, $verbose) as $name => $content) {
+                $file = $directory . '/' . $variant . '/' . $name;
 
-        foreach ($builder->encode('', new YamlEncoder(), $verbose) as $name => $content) {
-            file_put_contents(sprintf('%s/%s--%s%s.yaml', $directory, $case, basename($name, '.json'), $suffix), $content);
-            ++$written;
+                if (!is_dir(dirname($file))) {
+                    mkdir(dirname($file), 0o775, true);
+                }
+
+                file_put_contents($file, $content);
+                ++$written;
+
+                // only the documents are linted: a fragment is checked where it is used
+                if ($documents[$name] instanceof Openapi) {
+                    $roots[] = $variant . '/' . $name;
+                }
+            }
         }
     }
 }
@@ -80,9 +91,10 @@ foreach ((array) glob(__DIR__ . '/../tests/Cases/BuilderTest/Objects/*.php') as 
 printf("Built %d documents in %s\n", $written, $directory);
 
 $command = sprintf(
-    'cd %s && npx --yes @redocly/cli@2 lint --config %s *--*.json *--*.yaml 2>&1',
+    'cd %s && npx --yes @redocly/cli@2 lint --config %s %s 2>&1',
     escapeshellarg($directory),
     escapeshellarg(basename($config)),
+    implode(' ', array_map('escapeshellarg', $roots)),
 );
 
 /**
@@ -95,6 +107,9 @@ const KNOWN_DEFECTS = [
     // a Response Object of 3.2 has no required field: neither the specification nor the
     // schema of the OpenAPI Initiative requires a description, Redocly still does
     'response-without-description-32--' => 'the description of a response is optional since 3.2',
+    // since 3.2 a document is named by its $self, and a reference by that URI is resolved
+    // against the documents of the description; Redocly goes to the network instead
+    'Failed to load https://example.com/' => 'a reference to a $self URI names a document of the description',
 ];
 
 exec($command, $output, $status);
@@ -104,13 +119,16 @@ $report = implode("\n", $output);
 if ($status !== 0) {
     $unexplained = [];
 
-    foreach ($output as $line) {
+    foreach ($output as $number => $line) {
         if (!str_starts_with($line, '[')) {
             continue;
         }
 
+        // the place is on the first line of a problem, the message after an empty one
+        $problem = $line . "\n" . ($output[$number + 2] ?? '');
+
         foreach (array_keys(KNOWN_DEFECTS) as $known) {
-            if (str_contains($line, $known)) {
+            if (str_contains($problem, $known)) {
                 continue 2;
             }
         }

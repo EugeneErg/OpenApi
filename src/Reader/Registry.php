@@ -12,6 +12,7 @@ use EugeneErg\OpenApi\Exceptions\InvalidDocumentOpenapiException;
 use EugeneErg\OpenApi\Paths\DeferredOperation;
 use EugeneErg\OpenApi\Paths\Operation;
 use EugeneErg\OpenApi\Tags\Tag;
+use EugeneErg\OpenApi\Version;
 use stdClass;
 
 use function is_string;
@@ -34,6 +35,13 @@ final class Registry
     private readonly References $references;
 
     /**
+     * The document the current file is read for: the file itself, or — for a fragment —
+     * the document that referred to it. Its version is the dialect, its components hold
+     * the security schemes.
+     */
+    private string $documentFile;
+
+    /**
      * @param array<string, Node> $documents a map of file name => the document's root
      */
     public function __construct(
@@ -42,14 +50,30 @@ final class Registry
         ?References $references = null,
     ) {
         $this->references = $references ?? new References();
+        $this->documentFile = $currentFile;
     }
 
+    /**
+     * The same registry, reading another document of the description.
+     */
     public function withFile(string $fileName): self
     {
         $clone = clone $this;
         $clone->currentFile = $fileName;
+        $clone->documentFile = $fileName;
 
         return $clone;
+    }
+
+    /**
+     * A file that is not a document but a single object — a schema, a path item, a
+     * response… — as `redocly split` lays a description out. It has no `openapi` field.
+     */
+    public function isFragment(string $fileName): bool
+    {
+        $value = ($this->documents[$fileName] ?? null)?->value;
+
+        return isset($this->documents[$fileName]) && !($value instanceof stdClass && isset($value->openapi));
     }
 
     /**
@@ -57,9 +81,45 @@ final class Registry
      */
     public function isV31(): bool
     {
-        $version = ($this->documents[$this->currentFile] ?? new Node(null))->get('openapi')->stringOrNull();
+        $version = $this->versionOf($this->documentFile);
 
         return $version !== null && !str_starts_with($version, '3.0.');
+    }
+
+    public function documentFile(): string
+    {
+        return $this->documentFile;
+    }
+
+    /**
+     * The fragment files no reference has reached.
+     *
+     * @return list<string>
+     */
+    public function unreferencedFragments(): array
+    {
+        return array_values(array_filter(
+            array_map(strval(...), array_keys($this->documents)),
+            fn (string $fileName): bool => $this->isFragment($fileName)
+                && !isset($this->references->fragmentKinds[$fileName]),
+        ));
+    }
+
+    /**
+     * Declares a file nothing has referred to, as what it is known to hold otherwise, read
+     * for the given document.
+     */
+    public function adopt(string $file, string $kind, string $documentFile): void
+    {
+        $this->withFile($documentFile)->declareFragment($file, $this->document($file), $kind);
+    }
+
+    /**
+     * The object a fragment file holds; it exists once something has referred to the file.
+     */
+    public function fragment(string $fileName): object
+    {
+        return $this->resolve($fileName . '#');
     }
 
     public function currentFile(): string
@@ -99,7 +159,7 @@ final class Registry
             $pointer = $this->references->operationIds[$id]
                 ?? throw $link->get('operationId')->unexpected(sprintf('a declared operationId, got "%s"', $id));
         } elseif ($ref !== null) {
-            $pointer = $this->pointerOf($ref, $link);
+            $pointer = $this->pointerOf($ref, $link, 'operation');
         } else {
             throw $link->unexpected('either operationId or operationRef');
         }
@@ -128,7 +188,7 @@ final class Registry
 
     public function securityScheme(string $name, Node $at): AbstractSecurityScheme
     {
-        $pointer = $this->currentFile . '#/components/securitySchemes/' . $name;
+        $pointer = $this->documentFile . '#/components/securitySchemes/' . $name;
 
         if (!$this->has($pointer)) {
             // the only thing the specification requires of a Security Requirement;
@@ -212,37 +272,64 @@ final class Registry
     }
 
     /**
-     * The pointer a $ref string denotes: `#/components/schemas/User` or
-     * `other.yaml#/components/schemas/User`.
+     * The pointer a $ref string denotes: `#/components/schemas/User`,
+     * `other.yaml#/components/schemas/User`, or `schemas/User.yaml` — a whole file that
+     * holds one object.
+     *
+     * The kind is what the place of the reference expects — `schema`, `response`,
+     * `path`… A fragment file has no kind of its own: the first reference to it gives it
+     * one, and every other reference has to agree.
      */
-    public function pointerOf(string $ref, Node $at): string
+    public function pointerOf(string $ref, Node $at, string $kind): string
     {
         $position = strpos($ref, '#');
+        $file = $position === false ? $ref : substr($ref, 0, $position);
+        $fragment = $position === false ? '' : substr($ref, $position + 1);
+        $file = $this->fileOf($file, $at, $ref);
 
-        if ($position === false) {
-            throw new InvalidDocumentOpenapiException(sprintf(
-                '%s: reference "%s" must contain a fragment; whole-document references are not supported.',
-                $at->path,
-                $ref,
-            ));
+        if (!$this->isFragment($file)) {
+            if ($position === false) {
+                throw new InvalidDocumentOpenapiException(sprintf(
+                    '%s: reference "%s" points at a whole document rather than at an object in it.',
+                    $at->path,
+                    $ref,
+                ));
+            }
+
+            return $file . '#' . $fragment;
         }
 
-        $file = substr($ref, 0, $position);
-        $fragment = substr($ref, $position + 1);
+        $this->declareFragment($file, $at, $kind === 'operation' ? 'path' : $kind);
 
-        if ($file !== '' && !isset($this->documents[$file])) {
-            $file = $this->fileBySelf($file) ?? $file;
+        return $file . '#' . $fragment;
+    }
+
+    /**
+     * The file of the description a reference names. A relative reference is resolved
+     * against the directory of the file it stands in, as RFC 3986 resolves any; a name
+     * that is a key as it is, and a `$self` (3.2), are understood as well.
+     */
+    public function fileOf(string $reference, Node $at, ?string $ref = null): string
+    {
+        if ($reference === '') {
+            return $this->currentFile;
         }
 
-        if ($file !== '' && !isset($this->documents[$file])) {
-            throw new InvalidDocumentOpenapiException(sprintf(
-                '%s: reference "%s" points at a file that was not passed to the reader.',
-                $at->path,
-                $ref,
-            ));
+        $relative = Uri::resolve($reference, 'file:///' . $this->currentFile);
+
+        if ($relative !== null && str_starts_with($relative, 'file:///') && isset($this->documents[substr($relative, 8)])) {
+            return substr($relative, 8);
         }
 
-        return ($file === '' ? $this->currentFile : $file) . '#' . $fragment;
+        if (isset($this->documents[$reference])) {
+            return $reference;
+        }
+
+        return $this->fileBySelf($reference) ?? throw new InvalidDocumentOpenapiException(sprintf(
+            '%s: reference "%s" points at a file that was not passed to the reader.',
+            $at->path,
+            $ref ?? $reference,
+        ));
     }
 
     /**
@@ -306,6 +393,72 @@ final class Registry
         }
 
         return null;
+    }
+
+    /**
+     * The first reference to a fragment says what it holds and in which dialect it is
+     * read; the others have to agree, or the one object would have two meanings.
+     */
+    private function declareFragment(string $file, Node $at, string $kind): void
+    {
+        $known = $this->references->fragmentKinds[$file] ?? null;
+
+        if ($known !== null) {
+            if ($known !== $kind) {
+                throw new InvalidDocumentOpenapiException(sprintf(
+                    '%s: "%s" is referred to as %s here and as %s elsewhere; one file holds one object.',
+                    $at->path,
+                    $file,
+                    $kind,
+                    $known,
+                ));
+            }
+
+            $context = $this->references->fragmentContexts[$file] ?? $this->documentFile;
+
+            if (!$this->sameDialect($context, $this->documentFile)) {
+                throw new InvalidDocumentOpenapiException(sprintf(
+                    '%s: "%s" is used by documents of OpenAPI %s and %s: a file without a version of its own '
+                    . 'is read in the dialect of the documents that refer to it, and they have to agree on it.',
+                    $at->path,
+                    $file,
+                    (string) $this->versionOf($context),
+                    (string) $this->versionOf($this->documentFile),
+                ));
+            }
+
+            return;
+        }
+
+        $declarer = $this->references->fragmentDeclarer ?? throw new InvalidDocumentOpenapiException(sprintf(
+            '%s: reference "%s" points at a file that is not a document.',
+            $at->path,
+            $file,
+        ));
+
+        $this->references->fragmentKinds[$file] = $kind;
+        $this->references->fragmentContexts[$file] = $this->documentFile;
+
+        $scoped = clone $this;
+        $scoped->currentFile = $file;
+
+        $declarer($scoped, $file, $kind);
+    }
+
+    /**
+     * Patch versions are one dialect: 3.1.0 and 3.1.1 describe the same fields.
+     */
+    private function sameDialect(string $first, string $second): bool
+    {
+        $a = Version::tryFrom((string) $this->versionOf($first));
+        $b = Version::tryFrom((string) $this->versionOf($second));
+
+        return $a === null || $b === null || $a->featureSet() === $b->featureSet();
+    }
+
+    private function versionOf(string $fileName): ?string
+    {
+        return ($this->documents[$fileName] ?? new Node(null))->get('openapi')->stringOrNull();
     }
 
     private function selfOf(string $fileName): ?string

@@ -68,6 +68,19 @@ use function sprintf;
  */
 final readonly class ComponentsReader
 {
+    /**
+     * What a fragment file holds, by the class a reference to it expects: the names are
+     * the ones the reader declares fragments by.
+     */
+    private const array KINDS = [
+        Example::class => 'example',
+        Content::class => 'mediaType',
+        RequestBody::class => 'requestBody',
+        Response::class => 'response',
+        Link::class => 'link',
+        PathItems::class => 'callback',
+    ];
+
     public function __construct(
         private Registry $registry,
         private SchemaReader $schemas,
@@ -266,7 +279,7 @@ final readonly class ComponentsReader
     public function buildHeader(Node $node): ContentParameter|Header\SchemaParameter
     {
         if ($node->has('$ref')) {
-            $result = $this->registry->resolve($this->registry->pointerOf($node->get('$ref')->string(), $node));
+            $result = $this->registry->resolve($this->registry->pointerOf($node->get('$ref')->string(), $node, 'header'));
 
             return $result instanceof ContentParameter || $result instanceof Header\SchemaParameter
                 ? $result
@@ -434,7 +447,7 @@ final readonly class ComponentsReader
     public function parameter(Node $node): array
     {
         if ($node->has('$ref')) {
-            $pointer = $this->registry->pointerOf($node->get('$ref')->string(), $node);
+            $pointer = $this->registry->pointerOf($node->get('$ref')->string(), $node, 'parameterComponent');
             $result = $this->registry->resolve($pointer);
 
             if (!$result instanceof Parameter) {
@@ -897,7 +910,11 @@ final readonly class ComponentsReader
      */
     private function referenced(Node $node, string $expected): object
     {
-        $result = $this->registry->resolve($this->registry->pointerOf($node->get('$ref')->string(), $node));
+        $result = $this->registry->resolve($this->registry->pointerOf(
+            $node->get('$ref')->string(),
+            $node,
+            self::KINDS[$expected] ?? 'object',
+        ));
 
         return $result instanceof $expected
             ? $result

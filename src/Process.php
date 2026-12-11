@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace EugeneErg\OpenApi;
 
+use EugeneErg\OpenApi\Building\RelativePath;
 use EugeneErg\OpenApi\Components\Examples\Example;
 use EugeneErg\OpenApi\Components\Headers;
 use EugeneErg\OpenApi\Components\Links\Link;
@@ -44,6 +45,11 @@ final readonly class Process
          * of it: the verbose form is the same specification, written out in full.
          */
         public bool $verbose = false,
+        /**
+         * The file being written, when it is not the document itself but a fragment built
+         * in its dialect: references are then relative to the fragment.
+         */
+        public ?string $file = null,
     ) {
     }
 
@@ -107,27 +113,27 @@ final readonly class Process
 
     public function findResponse(Response $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findResponse($value), 'responses');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findResponse($value), 'responses');
     }
 
     public function findRequestBody(RequestBody $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findRequestBody($value), 'requestBodies');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findRequestBody($value), 'requestBodies');
     }
 
     public function findLink(Link $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findLink($value), 'links');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findLink($value), 'links');
     }
 
     public function findMediaType(Content $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findMediaType($value), 'mediaTypes');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findMediaType($value), 'mediaTypes');
     }
 
     public function findHeader(ContentParameter|HeaderSchemaParameter $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findHeader($value), 'headers');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findHeader($value), 'headers');
     }
 
     public function findSchema(AbstractSchema $value): ?stdClass
@@ -137,27 +143,27 @@ final readonly class Process
             $value = $value->resolve();
         }
 
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findSchema($value), 'schemas');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findSchema($value), 'schemas');
     }
 
     public function findPathItem(Path $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findPathItem($value), 'pathItems');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findPathItem($value), 'pathItems');
     }
 
     public function findCallback(PathItems $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findCallback($value), 'callbacks');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findCallback($value), 'callbacks');
     }
 
     public function findExample(Example $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findExample($value), 'examples');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findExample($value), 'examples');
     }
 
     public function findParameter(AbstractSchemaParameter|CustomParameter $value): ?stdClass
     {
-        return $this->toRef(static fn (Openapi $openapi) => $openapi->findParameter($value), 'parameters');
+        return $this->toRef($value, static fn (Openapi $openapi) => $openapi->findParameter($value), 'parameters');
     }
 
     /**
@@ -211,34 +217,105 @@ final readonly class Process
      */
     public function fileOfSchema(AbstractSchema $schema): ?string
     {
-        if ($this->openapi->findSchema($schema) !== null) {
+        if ($this->file === null && $this->openapi->findSchema($schema) !== null) {
             return '';
         }
 
+        $fragment = $this->builder->fragments->fileOf($schema);
+
+        if ($fragment !== null) {
+            $this->builder->fragments->use($fragment, $this->openapi);
+
+            return $this->relativeTo($fragment);
+        }
+
         foreach ($this->builder->openapi as $fileName => $item) {
-            if ($item !== $this->openapi && $item->findSchema($schema) !== null) {
+            if (($item !== $this->openapi || $this->file !== null) && $item->findSchema($schema) !== null) {
                 $this->assertSameVersion($fileName, $item);
 
-                return $fileName;
+                return $this->relativeTo($fileName);
             }
         }
 
         return null;
     }
 
+    /**
+     * A components entry that is kept in a file of its own is written as a reference to
+     * that file: the declaration stays where it was, and its content in the file.
+     */
+    public function fragmentRef(object $value): ?stdClass
+    {
+        $file = $this->builder->fragments->fileOf($value);
+
+        if ($file === null) {
+            return null;
+        }
+
+        $this->builder->fragments->use($file, $this->openapi);
+
+        return (object) ['$ref' => $this->relativeTo($file) ?: '#'];
+    }
+
     private function operationPointer(Paths\Operation $value): ?string
     {
-        return $this->toPointer(static fn (Openapi $openapi) => $openapi->findOperation($value), '');
+        // a document names it by its own path; a file of its own, by the file of the path
+        // item, the way a split description refers to it
+        if ($this->file !== null) {
+            $result = $this->operationInFragment($value);
+
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        return $this->toPointer($value, static fn (Openapi $openapi) => $openapi->findOperation($value), '')
+            ?? $this->operationInFragment($value);
+    }
+
+    /**
+     * An operation of a path item kept in a file of its own: `paths/users.yaml#/get`.
+     */
+    private function operationInFragment(Paths\Operation $value): ?string
+    {
+        foreach ($this->builder->fragments->items as $fileName => $fragment) {
+            $path = $fragment->object;
+
+            if ($path instanceof Path) {
+                foreach (Openapi::operationsOf($path) as $field => $operation) {
+                    if ($operation === $value) {
+                        $this->builder->fragments->use($fileName, $this->openapi);
+
+                        return $this->relativeTo($fileName) . '#/' . $field;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
      * @param callable(Openapi): ?string $callback
      */
-    private function toRef(callable $callback, string $component): ?stdClass
+    private function toRef(object $value, callable $callback, string $component): ?stdClass
     {
-        $result = $this->toPointer($callback, 'components/' . $component);
+        $result = $this->toPointer($value, $callback, 'components/' . $component);
 
         return $result === null ? null : (object) ['$ref' => $result];
+    }
+
+    /**
+     * The name the file being written gives to another file of the description.
+     */
+    private function relativeTo(string $fileName): string
+    {
+        return RelativePath::between($this->file ?? $this->fileOf($this->openapi), $fileName);
+    }
+
+    private function fileOf(Openapi $openapi): string
+    {
+        return (string) array_search($openapi, $this->builder->openapi, true);
     }
 
     /**
@@ -247,19 +324,33 @@ final readonly class Process
      *
      * @param callable(Openapi): ?string $callback
      */
-    private function toPointer(callable $callback, string $component): ?string
+    private function toPointer(object $value, callable $callback, string $component): ?string
     {
         // an empty section means the callback returns the whole path: an operation names
         // its own section, because a Path Item Object lives in several of them
         $prefix = $component === '' ? '#/' : '#/' . $component . '/';
-        $result = $callback($this->openapi);
+        $inFragment = $this->file !== null;
 
-        if ($result !== null) {
-            return $prefix . $result;
+        if (!$inFragment) {
+            $result = $callback($this->openapi);
+
+            if ($result !== null) {
+                return $prefix . $result;
+            }
+        }
+
+        // an object kept in a file of its own is named by that file
+        $fragment = $this->builder->fragments->fileOf($value);
+
+        if ($fragment !== null) {
+            $this->builder->fragments->use($fragment, $this->openapi);
+
+            return $this->relativeTo($fragment) ?: '#';
         }
 
         foreach ($this->builder->openapi as $fileName => $item) {
-            if ($item !== $this->openapi) {
+            // from a fragment, the document it is built for is a neighbour as well
+            if ($item !== $this->openapi || $inFragment) {
                 $result = $callback($item);
 
                 if ($result !== null) {
@@ -268,7 +359,7 @@ final readonly class Process
                     // a document that names its own URI is addressed by it: a relative file
                     // name is resolved against the $self of the referring document, which
                     // need not be the place the target is published at
-                    return ($item->self ?? $fileName) . $prefix . $result;
+                    return ($item->self ?? $this->relativeTo($fileName)) . $prefix . $result;
                 }
             }
         }

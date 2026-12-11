@@ -15,7 +15,8 @@ files of a specification too.
 - **Automatic `$ref`s.** Objects are compared by identity rather than by value: the same
   `$userSchema` in ten places gives ten references to one schema.
 - **Multi-file specifications.** `components.yaml` + `paths.yaml`, with references such as
-  `components.yaml#/components/schemas/User`.
+  `components.yaml#/components/schemas/User`, and descriptions split into files of one object each —
+  `schemas/User.yaml`, `paths/users.yaml` — as `redocly split` lays them out.
 - **Every security scheme**: `apiKey`, `http basic`, `http bearer`, `oauth2` (all five flows),
   `openIdConnect`, `mutualTLS`.
 - **Three versions.** 3.0 and 3.1 differ in how `nullable` and the exclusive bounds are written — the
@@ -385,6 +386,47 @@ The build refuses that and names both files. One `Builder` may still hold docume
 versions, as long as they do not reach into each other: building the same API in both dialects is
 exactly that, because each document declares its own components.
 
+### A file per object
+
+A description may also keep single objects in files of their own — a schema, a path item, a
+response — the way `redocly split` lays it out. Pass such an object beside the documents, under its
+file name:
+
+```php
+$user = new Schemas\Object\Schema(properties: new Schemas\Object\Properties(
+    id: new Schemas\Object\Property(schema: new Schemas\Integer\Schema(), required: true),
+));
+$users = new Paths\Path(get: new Paths\Operation(
+    responses: new Responses(x200: new Responses\Response(
+        description: 'The users.',
+        content: new RequestBodies\Contents(...[
+            'application/json' => new RequestBodies\Content(schema: new Schemas\Array\Schema(items: $user)),
+        ]),
+    )),
+    id: 'listUsers',
+));
+
+$files = (new Builder(...[
+    'openapi.yaml' => new Openapi(
+        info: $info,
+        components: new Components(schemas: new Schemas\Untyped\Schemas(User: $user)),
+        paths: new Paths(...['/users' => $users]),
+    ),
+    'schemas/User.yaml' => $user,
+    'paths/users.yaml' => $users,
+]))->prepareToSave();
+```
+
+Every use of such an object becomes a reference to its file, relative to the file it stands in:
+`/users` in `openapi.yaml` is `$ref: paths/users.yaml`, the schema inside that path item is
+`$ref: ../schemas/User.yaml`, a schema that refers to itself is `$ref: '#'`. A declaration in
+`components` stays where it is and is written as a reference to the file too.
+
+Such a file has no `openapi` field and so no version of its own: it is written in the dialect of the
+document that refers to it, and documents of different versions cannot share it. A file nothing
+refers to is written in the version of the description, if all its documents speak one. One object
+passed as two files is kept in the first of them, and the second becomes a reference to it.
+
 ## Security
 
 ```php
@@ -595,6 +637,32 @@ $documents = Reader::readAll([
     'paths.yaml' => file_get_contents('paths.yaml'),
 ], new YamlDecoder());
 ```
+
+A description split into files of one object each — `redocly split` writes them so — is read the
+same way. `readAll()` gives the documents only, the objects of the other files living on inside them,
+so writing them back bundles the description into self-contained documents. `readDescription()`
+gives every file, and its result goes straight into `Builder` to keep the layout:
+
+```php
+$files = Reader::readDescription([
+    'openapi.json' => '{"openapi":"3.1.0","info":{"title":"Pets","version":"1.0.0"},'
+        . '"paths":{"/pets":{"$ref":"paths/pets.json"}}}',
+    'paths/pets.json' => '{"get":{"operationId":"listPets","responses":{"200":{"description":"Pets.",'
+        . '"content":{"application/json":{"schema":{"$ref":"../schemas/Pet.json"}}}}}}}',
+    'schemas/Pet.json' => '{"type":"object","properties":{"name":{"type":"string"}}}',
+]);
+
+$files['schemas/Pet.json'];   // a Schemas\Object\Schema, the same object paths/pets.json uses
+
+(new Builder(...$files))->prepareToSave(); // the same three files again
+```
+
+A file without the `openapi` field is read as what the place that refers to it expects — a schema,
+a response, a path item — and in the dialect of the document that does. A file nothing refers to is
+read by its directory, `components/schemas/`, `components/responses/` and the like; elsewhere it is
+an error, and so is a file that one place takes for a schema and another for a response. References
+are resolved relative to the file they stand in, as RFC 3986 resolves any; a key that matches as it
+is still works.
 
 The property that matters most: **one and the same reference gives one and the same object**. A
 schema that a `$ref` points at from three places will be one instance — and writing it back turns

@@ -17,8 +17,6 @@ use stdClass;
 use UnexpectedValueException;
 
 use function count;
-use function is_array;
-use function is_string;
 use function sprintf;
 
 /**
@@ -44,7 +42,7 @@ final class ReaderTest extends TestCase
     public static function provideDocumentSurvivesRoundTripCases(): iterable
     {
         foreach (glob(__DIR__ . '/Cases/BuilderTest/Objects/*.php') ?: [] as $objectPath) {
-            $documents = self::load($objectPath);
+            $documents = BuilderCases::documents($objectPath);
 
             foreach ($documents as $fileName => $document) {
                 // the multi-file cases are checked separately: a single read knows
@@ -66,7 +64,7 @@ final class ReaderTest extends TestCase
      */
     public function testCrossFileReferencesShareObjects(): void
     {
-        $documents = self::load(__DIR__ . '/Cases/BuilderTest/Objects/components-in-outside.php');
+        $documents = BuilderCases::documents(__DIR__ . '/Cases/BuilderTest/Objects/components-in-outside.php');
         $built = (new Builder(...$documents))->prepareToSave();
         $contents = [];
 
@@ -237,6 +235,22 @@ final class ReaderTest extends TestCase
      * An anchor is found by name, and a name nothing declares is a broken document: the
      * refusal says which anchor was looked for.
      */
+    /**
+     * A tree refers to itself: the target of its `$dynamicRef` is read deferred, and the
+     * anchor is still found on it.
+     */
+    public function testDynamicRefMayPointAtItsOwnSchema(): void
+    {
+        $json = '{"openapi":"3.1.0","info":{"title":"T","version":"1"},"components":{"schemas":{"Tree":'
+            . '{"type":"object","$dynamicAnchor":"node","properties":{"children":{"type":"array","items":'
+            . '{"$dynamicRef":"#node"}}}}}}}';
+
+        self::assertEquals(
+            json_decode($json),
+            (new Builder(...['openapi.json' => Reader::read($json)]))->prepareToSave()['openapi.json'] ?? null,
+        );
+    }
+
     public function testRejectsDynamicRefWithNoSuchAnchor(): void
     {
         $this->expectException(InvalidDocumentOpenapiException::class);
@@ -498,9 +512,9 @@ final class ReaderTest extends TestCase
             'expected a declared operationId, got "missing"',
         ];
 
-        yield 'operationRef without a fragment' => [
-            ['operationRef' => 'other.json'],
-            'must contain a fragment',
+        yield 'operationRef at a whole document' => [
+            ['operationRef' => 'openapi.json'],
+            'points at a whole document rather than at an object in it',
         ];
 
         yield 'operationRef at a file that was not passed' => [
@@ -516,7 +530,7 @@ final class ReaderTest extends TestCase
     public function testRejectsDynamicRefAtAnUnknownFile(): void
     {
         $this->expectException(InvalidDocumentOpenapiException::class);
-        $this->expectExceptionMessage('which was not passed to the reader');
+        $this->expectExceptionMessage('reference "elsewhere.json" points at a file that was not passed to the reader');
 
         Reader::read((string) json_encode([
             'openapi' => '3.1.1',
@@ -1371,29 +1385,5 @@ final class ReaderTest extends TestCase
         $result = (new Builder(...[$fileName => $document]))->prepareToSave();
 
         return $result[$fileName] ?? throw new UnexpectedValueException('Builder returned nothing.');
-    }
-
-    /**
-     * @return array<string, Openapi>
-     */
-    private static function load(string $path): array
-    {
-        $documents = require $path;
-
-        if (!is_array($documents)) {
-            throw new UnexpectedValueException(sprintf('Case "%s" must return an array.', $path));
-        }
-
-        $result = [];
-
-        foreach ($documents as $fileName => $document) {
-            if (!is_string($fileName) || !$document instanceof Openapi) {
-                throw new UnexpectedValueException(sprintf('Case "%s" returned an unexpected value.', $path));
-            }
-
-            $result[$fileName] = $document;
-        }
-
-        return $result;
     }
 }

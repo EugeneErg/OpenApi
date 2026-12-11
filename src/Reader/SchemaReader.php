@@ -34,7 +34,6 @@ use EugeneErg\OpenApi\Components\Schemas\String\Strings;
 use EugeneErg\OpenApi\Components\Schemas\String\Value as StringValue;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schema as UntypedSchema;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas as UntypedSchemas;
-use EugeneErg\OpenApi\Exceptions\InvalidDocumentOpenapiException;
 use EugeneErg\OpenApi\Extensions;
 use EugeneErg\OpenApi\ExternalDocs;
 use stdClass;
@@ -112,6 +111,19 @@ final readonly class SchemaReader
         $schema = $this->readSchema($node);
 
         if ($node->has('$ref') && array_keys(JsonValue::members($node->value)) === ['$ref']) {
+            // a declaration of a document whose content is kept in a file of its own is
+            // that object itself: the file is where it lives, not another name for it. A
+            // file that is nothing but a reference stays an alias, a schema of its own.
+            $target = $this->registry->pointerOf($node->get('$ref')->string(), $node, 'schema');
+
+            if (
+                !$this->registry->isFragment($this->registry->currentFile())
+                && str_ends_with($target, '#')
+                && $this->registry->isFragment(substr($target, 0, -1))
+            ) {
+                return $schema;
+            }
+
             return new UntypedSchema(allOf: new UntypedSchemas($schema));
         }
 
@@ -122,7 +134,7 @@ final readonly class SchemaReader
     {
         if ($node->has('$ref')) {
             $target = $this->registry->resolveSchema(
-                $this->registry->pointerOf($node->get('$ref')->string(), $node),
+                $this->registry->pointerOf($node->get('$ref')->string(), $node, 'schema'),
             );
             // x- fields count too: in 3.1 a Schema Object with a $ref is an ordinary schema, and
             // its extensions are its own; dropping them would lose them from the document
@@ -729,15 +741,14 @@ final readonly class SchemaReader
         $file = $position === false ? '' : substr($ref, 0, $position);
         $anchor = $position === false ? $ref : substr($ref, $position + 1);
 
-        if ($file !== '' && !isset($this->registry->documents()[$file])) {
-            throw new InvalidDocumentOpenapiException(sprintf(
-                '%s: "$dynamicRef" points at file "%s", which was not passed to the reader.',
-                $node->get('$dynamicRef')->path,
-                $file,
-            ));
+        // the file named the way any reference names it: relative to this one
+        $file = $this->registry->fileOf($file, $node->get('$dynamicRef'));
+
+        if ($this->registry->isFragment($file)) {
+            $this->registry->pointerOf($file, $node->get('$dynamicRef'), 'schema');
         }
 
-        foreach ($this->registry->pointers(($file === '' ? $this->registry->currentFile() : $file) . '#') as $pointer) {
+        foreach ($this->registry->pointers($file . '#') as $pointer) {
             $candidate = $this->registry->node($pointer);
 
             if ($candidate?->get('$dynamicAnchor')->stringOrNull() === $anchor) {
@@ -809,11 +820,15 @@ final readonly class SchemaReader
     private function mappingTarget(Node $item): AbstractSchema
     {
         $value = $item->string();
-        $ref = str_contains($value, '#')
-            ? $value
-            : '#/components/schemas/' . str_replace(['~', '/'], ['~0', '~1'], $value);
+        $name = $this->registry->documentFile() . '#/components/schemas/' . str_replace(['~', '/'], ['~0', '~1'], $value);
 
-        return $this->registry->resolveSchema($this->registry->pointerOf($ref, $item));
+        // a name first, as the specification recommends; without a "#" a value may still
+        // name a file that holds the schema, as a split description writes it
+        if (!str_contains($value, '#') && $this->registry->has($name)) {
+            return $this->registry->resolveSchema($name);
+        }
+
+        return $this->registry->resolveSchema($this->registry->pointerOf($value, $item, 'schema'));
     }
 
     private function readAccess(Node $node): ?Access

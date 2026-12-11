@@ -275,6 +275,23 @@ final readonly class Openapi
     }
 
     /**
+     * Every operation of a path item, by its place in it: `get`, `query`, and
+     * `additionalOperations/PURGE` for a method without a field of its own.
+     *
+     * @return array<string, Paths\Operation>
+     */
+    public static function operationsOf(Path $path): array
+    {
+        $result = $path->operations;
+
+        foreach ($path->additionalOperations->items as $method => $operation) {
+            $result['additionalOperations/' . self::quotePath((string) $method)] = $operation;
+        }
+
+        return $result;
+    }
+
+    /**
      * @return null|array{string, Parameter} the name in components and the declaration itself
      */
     private function parameterComponent(AbstractSchemaParameter|CustomParameter $value): ?array
@@ -397,23 +414,6 @@ final readonly class Openapi
                 self::collectCallback($callback, $pointer . '/callbacks/' . self::quotePath((string) $name), $index);
             }
         }
-    }
-
-    /**
-     * Every operation of a path item, by its place in it: `get`, `query`, and
-     * `additionalOperations/PURGE` for a method without a field of its own.
-     *
-     * @return array<string, Paths\Operation>
-     */
-    private static function operationsOf(Path $path): array
-    {
-        $result = $path->operations;
-
-        foreach ($path->additionalOperations->items as $method => $operation) {
-            $result['additionalOperations/' . self::quotePath((string) $method)] = $operation;
-        }
-
-        return $result;
     }
 
     /**

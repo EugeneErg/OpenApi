@@ -5,8 +5,19 @@ declare(strict_types = 1);
 namespace Tests;
 
 use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components\Examples\Example;
+use EugeneErg\OpenApi\Components\Links\Link;
+use EugeneErg\OpenApi\Components\Parameters\ContentParameter;
+use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter;
+use EugeneErg\OpenApi\Components\Parameters\Parameter;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
+use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
+use EugeneErg\OpenApi\Components\Responses\Response;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
 use EugeneErg\OpenApi\Exceptions\InvalidDocumentOpenapiException;
 use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\PathItems;
+use EugeneErg\OpenApi\Paths\Path;
 use EugeneErg\OpenApi\Reader;
 use EugeneErg\OpenApi\Serialization\JsonDecoder;
 use EugeneErg\OpenApi\Serialization\JsonEncoder;
@@ -14,19 +25,16 @@ use EugeneErg\OpenApi\Serialization\YamlDecoder;
 use EugeneErg\OpenApi\Serialization\YamlEncoder;
 use PHPUnit\Framework\TestCase;
 use stdClass;
-use UnexpectedValueException;
 
 use function extension_loaded;
 use function is_array;
-use function is_string;
-use function sprintf;
 
 final class DecoderTest extends TestCase
 {
     /**
      * @dataProvider provideDocumentCases
      *
-     * @param array<string, Openapi> $documents
+     * @param array<string, AbstractSchema|Content|ContentParameter|Example|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response|SchemaParameter> $documents
      */
     public function testJsonRoundTripIsExact(array $documents): void
     {
@@ -44,7 +52,7 @@ final class DecoderTest extends TestCase
      *
      * @dataProvider provideDocumentCases
      *
-     * @param array<string, Openapi> $documents
+     * @param array<string, AbstractSchema|Content|ContentParameter|Example|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response|SchemaParameter> $documents
      */
     public function testYamlRoundTripPreservesEverythingButEmptyShape(array $documents): void
     {
@@ -63,28 +71,12 @@ final class DecoderTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, Openapi>}>
+     * @return iterable<string, array{array<string, AbstractSchema|Content|ContentParameter|Example|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response|SchemaParameter>}>
      */
     public static function provideDocumentCases(): iterable
     {
         foreach (glob(__DIR__ . '/Cases/BuilderTest/Objects/*.php') ?: [] as $objectPath) {
-            $documents = require $objectPath;
-
-            if (!is_array($documents)) {
-                throw new UnexpectedValueException(sprintf('Case "%s" must return an array.', $objectPath));
-            }
-
-            $result = [];
-
-            foreach ($documents as $fileName => $document) {
-                if (!is_string($fileName) || !$document instanceof Openapi) {
-                    throw new UnexpectedValueException(sprintf('Case "%s" returned an unexpected value.', $objectPath));
-                }
-
-                $result[$fileName] = $document;
-            }
-
-            yield basename($objectPath, '.php') => [$result];
+            yield basename($objectPath, '.php') => [BuilderCases::load($objectPath)];
         }
     }
 
