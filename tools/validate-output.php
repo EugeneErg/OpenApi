@@ -92,6 +92,9 @@ $command = sprintf(
 const KNOWN_DEFECTS = [
     // JSON Schema 2020-12 declares $vocabulary an object of URI => bool; Redocly expects a string
     'at #/components/schemas/Node/$vocabulary' => '$vocabulary is an object in JSON Schema 2020-12',
+    // a Response Object of 3.2 has no required field: neither the specification nor the
+    // schema of the OpenAPI Initiative requires a description, Redocly still does
+    'response-without-description-32--' => 'the description of a response is optional since 3.2',
 ];
 
 exec($command, $output, $status);

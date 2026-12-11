@@ -18,6 +18,7 @@ use EugeneErg\OpenApi\ExternalDocs;
 use EugeneErg\OpenApi\PathItems;
 use EugeneErg\OpenApi\Paths;
 use EugeneErg\OpenApi\Paths\Operation;
+use EugeneErg\OpenApi\Paths\Operations;
 use EugeneErg\OpenApi\Paths\Path;
 use EugeneErg\OpenApi\Reference;
 use EugeneErg\OpenApi\Securities;
@@ -108,6 +109,8 @@ final readonly class PathsReader
             summary: $node->get('summary')->stringOrNull(),
             description: $node->get('description')->stringOrNull(),
             extensions: $node->extensions(),
+            query: $this->method($node, 'query'),
+            additionalOperations: $this->additionalOperations($node->get('additionalOperations')),
         );
     }
 
@@ -157,6 +160,17 @@ final readonly class PathsReader
     private function method(Node $node, string $method): ?Operation
     {
         return $node->has($method) ? $this->operation($node->get($method)) : null;
+    }
+
+    private function additionalOperations(Node $node): ?Operations
+    {
+        $items = [];
+
+        foreach ($node->map() as $method => $operation) {
+            $items[(string) $method] = $this->operation($operation);
+        }
+
+        return $items === [] ? null : Operations::fromArray($items);
     }
 
     private function reference(Node $node): ?Reference

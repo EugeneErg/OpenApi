@@ -30,6 +30,7 @@ use stdClass;
 
 use function count;
 use function sprintf;
+use function strlen;
 
 final readonly class Openapi
 {
@@ -372,7 +373,7 @@ final readonly class Openapi
             return;
         }
 
-        foreach ($path->operations as $method => $operation) {
+        foreach (self::operationsOf($path) as $field => $operation) {
             $id = spl_object_id($operation);
 
             if (isset($index[$id])) {
@@ -381,13 +382,30 @@ final readonly class Openapi
                 continue;
             }
 
-            $pointer = $prefix . '/' . $method;
+            $pointer = $prefix . '/' . $field;
             $index[$id] = $pointer;
 
             foreach ($operation->callbacks->items as $name => $callback) {
                 self::collectCallback($callback, $pointer . '/callbacks/' . self::quotePath((string) $name), $index);
             }
         }
+    }
+
+    /**
+     * Every operation of a path item, by its place in it: `get`, `query`, and
+     * `additionalOperations/PURGE` for a method without a field of its own.
+     *
+     * @return array<string, Paths\Operation>
+     */
+    private static function operationsOf(Path $path): array
+    {
+        $result = $path->operations;
+
+        foreach ($path->additionalOperations->items as $method => $operation) {
+            $result['additionalOperations/' . self::quotePath((string) $method)] = $operation;
+        }
+
+        return $result;
     }
 
     /**
@@ -465,13 +483,19 @@ final readonly class Openapi
 
             // By the specification an empty Path Item (a hidden ACL, say) need not declare
             // the template's parameters, but the ones declared must still occur in it.
-            if ($path->operations === []) {
+            $operations = self::operationsOf($path);
+
+            if ($operations === []) {
                 self::assertMatches($template, null, $expected, $shared, requireAll: false);
 
                 continue;
             }
 
-            foreach ($path->operations as $method => $operation) {
+            foreach ($operations as $field => $operation) {
+                $method = str_starts_with($field, 'additionalOperations/')
+                    ? substr($field, strlen('additionalOperations/'))
+                    : $field;
+
                 self::assertMatches($template, $method, $expected, array_values(array_unique([
                     ...$shared,
                     ...self::namesOf($operation->parameters, $names),

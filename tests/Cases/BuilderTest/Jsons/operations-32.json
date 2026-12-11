@@ -1,0 +1,101 @@
+{
+    "operations.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Operations of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/users": {
+                "query": {
+                    "responses": {
+                        "200": {
+                            "summary": "Matches",
+                            "description": "The users that match the query, in the order of relevance.",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/User"
+                                        }
+                                    }
+                                }
+                            },
+                            "links": {
+                                "purgeFirst": {
+                                    "operationRef": "#/paths/~1users~1{id}/additionalOperations/PURGE",
+                                    "parameters": {
+                                        "id": "$response.body#/0/id"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "operationId": "searchUsers",
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "required": true
+                    }
+                }
+            },
+            "/users/{id}": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "summary": "The user",
+                            "description": "The user, as stored."
+                        }
+                    }
+                },
+                "additionalOperations": {
+                    "PURGE": {
+                        "responses": {
+                            "204": {
+                                "summary": "Purged",
+                                "description": "Nothing is left in the cache."
+                            }
+                        },
+                        "summary": "Drop the cached copy"
+                    }
+                },
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "id",
+                        "in": "path"
+                    }
+                ]
+            }
+        },
+        "components": {
+            "schemas": {
+                "User": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ]
+                }
+            }
+        }
+    }
+}

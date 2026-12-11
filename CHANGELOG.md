@@ -25,6 +25,13 @@ them; the package writes and reads it field by field.
   `$self` is written with that URI; the reader resolves references against the `$self` of the
   document they stand in and finds the target by its `$self`, whatever its file name.
 
+- **QUERY and other methods.** `Path(query: …)` for QUERY, and `Path(additionalOperations: new
+  Operations(PURGE: …))` for a method without a field of its own; such a map refuses the fixed
+  methods in any capitalization and anything that is not an HTTP token. A Link reaches these
+  operations as it reaches the others, and the path template is checked against them too.
+- **A response may have a `summary`**, and its `description` is optional since 3.2
+  (`Response::$description` became `?string`; before 3.2 the build still requires it).
+
 ### Fixed
 
 - **Patch versions were treated as different dialects**: documents of 3.1.0 and 3.1.1 could not

@@ -4,16 +4,21 @@ declare(strict_types = 1);
 
 namespace Tests;
 
+use Closure;
 use EugeneErg\OpenApi\Builder;
 use EugeneErg\OpenApi\Components;
+use EugeneErg\OpenApi\Components\Responses;
 use EugeneErg\OpenApi\Components\Schemas;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
+use EugeneErg\OpenApi\Exceptions\OpenapiExceptionInterface;
 use EugeneErg\OpenApi\Info;
 use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\Paths;
 use EugeneErg\OpenApi\Reader;
 use EugeneErg\OpenApi\Reader\Uri;
 use EugeneErg\OpenApi\Version;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 
 /**
  * What OpenAPI 3.2 added around the schemas: the schemas themselves are the same JSON
@@ -98,6 +103,87 @@ final class Oas32Test extends TestCase
     }
 
     /**
+     * @dataProvider provideRefusedCases
+     *
+     * @param Closure(): mixed $build
+     */
+    public function testRefused(Closure $build, string $message): void
+    {
+        $this->expectException(OpenapiExceptionInterface::class);
+        $this->expectExceptionMessage($message);
+
+        $build();
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): mixed, string}>
+     */
+    public static function provideRefusedCases(): iterable
+    {
+        $operation = new Paths\Operation(responses: new Responses(x200: new Responses\Response(description: 'OK')));
+
+        // "This map MUST NOT contain any entry for the methods that can be defined by
+        // other fixed fields", whatever the capitalization
+        yield 'a fixed method among the additional ones' => [
+            static fn () => new Paths\Operations(Post: $operation),
+            'Post has a field of its own in a Path Item, "post"',
+        ];
+
+        yield 'QUERY among the additional ones' => [
+            static fn () => new Paths\Operations(QUERY: $operation),
+            'QUERY has a field of its own in a Path Item, "query"',
+        ];
+
+        yield 'not a method' => [
+            static fn () => Paths\Operations::fromArray(['GET ME' => $operation]),
+            '"GET ME" is not an HTTP method',
+        ];
+
+        yield 'QUERY in 3.1' => [
+            static fn () => self::build(new Paths\Path(query: $operation), Version::V311),
+            'The QUERY method is only available since OpenAPI 3.2, got 3.1.1',
+        ];
+
+        yield 'additionalOperations in 3.1' => [
+            static fn () => self::build(
+                new Paths\Path(additionalOperations: new Paths\Operations(PURGE: $operation)),
+                Version::V311,
+            ),
+            'additionalOperations is only available since OpenAPI 3.2',
+        ];
+
+        yield 'a response without a description in 3.1' => [
+            static fn () => self::build(
+                new Paths\Path(get: new Paths\Operation(responses: new Responses(x200: new Responses\Response()))),
+                Version::V311,
+            ),
+            'A response must have a description in OpenAPI 3.1.1; it became optional in 3.2',
+        ];
+
+        yield 'a summary of a response in 3.0' => [
+            static fn () => self::build(
+                new Paths\Path(get: new Paths\Operation(responses: new Responses(
+                    x200: new Responses\Response(description: 'OK', summary: 'OK'),
+                ))),
+                Version::V303,
+            ),
+            'The summary of a response is only available since OpenAPI 3.2, got 3.0.3',
+        ];
+
+        // the template of the path holds for the additional methods as for the others
+        yield 'a path parameter missing on an additional method' => [
+            static fn () => new Openapi(
+                info: self::info(),
+                paths: new Paths(...['/users/{id}' => new Paths\Path(
+                    additionalOperations: new Paths\Operations(PURGE: $operation),
+                )]),
+                version: Version::V320,
+            ),
+            'Operation PURGE /users/{id} has no path parameter for {id}',
+        ];
+    }
+
+    /**
      * @dataProvider provideUriResolutionCases
      */
     public function testUriResolution(string $reference, ?string $base, ?string $expected): void
@@ -129,6 +215,18 @@ final class Oas32Test extends TestCase
         yield 'nothing to resolve against' => ['d.json', null, null];
 
         yield 'relative base' => ['d.json', 'specs/c.json', null];
+    }
+
+    /**
+     * @return array<string, stdClass>
+     */
+    private static function build(Paths\Path $path, Version $version): array
+    {
+        return (new Builder(...['openapi.json' => new Openapi(
+            info: self::info(),
+            paths: new Paths(...['/users' => $path]),
+            version: $version,
+        )]))->prepareToSave();
     }
 
     private static function info(): Info
