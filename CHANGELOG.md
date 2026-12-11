@@ -3,6 +3,15 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
+  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
+  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
+  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
+
 ## [2.0.1]
 
 ### Fixed
