@@ -372,7 +372,7 @@ final class RandomDocument
             paths: $paths,
             servers: $this->chance(50) ? $this->servers() : null,
             security: $this->securities(),
-            tags: $this->chance(40) ? new Tags(new Tags\Tag(name: $this->word(), description: $this->sentence())) : null,
+            tags: $this->chance(40) ? $this->tags() : null,
             externalDocs: $this->chance(25)
                 ? new ExternalDocs(url: 'https://example.com/docs', description: $this->sentence())
                 : null,
@@ -389,6 +389,25 @@ final class RandomDocument
                 ? sprintf('https://example.com/specs/v%d/doc%d.json', $this->current % 2, $this->current)
                 : null,
         );
+    }
+
+    private function tags(): Tags
+    {
+        $tag = new Tags\Tag(name: $this->word(), description: $this->sentence());
+
+        if (!$this->isV32() || !$this->chance(50)) {
+            return new Tags($tag);
+        }
+
+        // 3.2: a tag nested under another, with a summary and a kind
+        $child = new Tags\Tag(
+            name: $tag->name . '-' . $this->word(),
+            summary: $this->sentence(),
+            parent: $tag,
+            kind: $this->pick(['nav', 'badge', 'audience']),
+        );
+
+        return new Tags($tag, $child);
     }
 
     private function info(): Info
@@ -865,6 +884,7 @@ final class RandomDocument
             description: $this->chance(40) ? $this->sentence() : null,
             variables: $variables === [] ? null : Servers\Variables::fromArray($variables),
             extensions: $this->extensions(),
+            name: $this->isV32() && $this->chance(50) ? $this->word() : null,
         ));
     }
 

@@ -140,7 +140,7 @@ final readonly class Openapi
         }
 
         if ($this->tags->items !== []) {
-            $result['tags'] = $this->tags->toArray();
+            $result['tags'] = Place::in(fn (): array => $this->tags->toArray($process), 'tags');
         }
 
         if ($this->security->items !== []) {
@@ -152,7 +152,7 @@ final readonly class Openapi
         }
 
         if ($this->servers->items !== []) {
-            $result['servers'] = $this->servers->toArray();
+            $result['servers'] = Place::in(fn (): array => $this->servers->toArray($process), 'servers');
         }
 
         return (object) $this->extensions->appendTo($result);

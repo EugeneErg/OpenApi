@@ -1,0 +1,77 @@
+{
+    "tags.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Tags of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/users": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "OK"
+                        }
+                    },
+                    "tags": [
+                        "users"
+                    ]
+                }
+            },
+            "/sessions": {
+                "delete": {
+                    "responses": {
+                        "200": {
+                            "description": "OK"
+                        }
+                    },
+                    "tags": [
+                        "sessions",
+                        "beta"
+                    ]
+                },
+                "servers": [
+                    {
+                        "url": "https://auth.example.com",
+                        "name": "auth"
+                    }
+                ]
+            }
+        },
+        "tags": [
+            {
+                "name": "accounts",
+                "summary": "Accounts",
+                "kind": "nav"
+            },
+            {
+                "name": "users",
+                "summary": "Users",
+                "description": "People who sign in.",
+                "parent": "accounts",
+                "kind": "nav"
+            },
+            {
+                "name": "sessions",
+                "parent": "accounts",
+                "kind": "nav"
+            },
+            {
+                "name": "beta",
+                "summary": "Beta",
+                "kind": "badge"
+            }
+        ],
+        "servers": [
+            {
+                "url": "https://api.example.com",
+                "name": "production",
+                "description": "Production"
+            },
+            {
+                "url": "https://staging.example.com",
+                "name": "staging"
+            }
+        ]
+    }
+}

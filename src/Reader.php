@@ -406,6 +406,7 @@ final readonly class Reader
                 description: $item->get('description')->stringOrNull(),
                 variables: $variables === [] ? null : Servers\Variables::fromArray($variables),
                 extensions: $item->extensions(),
+                name: $item->get('name')->stringOrNull(),
             );
         }
 
@@ -417,22 +418,63 @@ final readonly class Reader
      */
     private function readTags(Registry $registry, Node $node): array
     {
-        $items = [];
+        $nodes = [];
 
         foreach ($node->list() as $item) {
-            $name = $item->get('name')->string();
+            $nodes[$item->get('name')->string()] = $item;
+        }
 
-            $registry->declareTag($name, new Tags\Tag(
-                name: $name,
-                description: $item->get('description')->stringOrNull(),
-                externalDocs: $this->readExternalDocs($item->get('externalDocs')),
-                extensions: $item->extensions(),
-            ));
+        $items = [];
 
-            $items[$name] = $registry->tag($name);
+        foreach (array_keys($nodes) as $name) {
+            $this->readTag($registry, (string) $name, $nodes, $items, []);
         }
 
         return $items;
+    }
+
+    /**
+     * A tag is built after its parent (3.2), which is written by name: the parent is a
+     * tag of this document, or of another one, or — if nobody declares it — a bare tag
+     * that the build then refuses.
+     *
+     * @param array<string, Node> $nodes
+     * @param array<string, Tags\Tag> $items
+     * @param array<string, true> $path the tags whose parents are being read, for cycles
+     */
+    private function readTag(Registry $registry, string $name, array $nodes, array &$items, array $path): Tags\Tag
+    {
+        if (isset($items[$name])) {
+            return $items[$name];
+        }
+
+        $item = $nodes[$name] ?? null;
+
+        if ($item === null) {
+            return $registry->tag($name);
+        }
+
+        if (isset($path[$name])) {
+            throw new InvalidDocumentOpenapiException(sprintf(
+                '%s: tag "%s" is nested under itself; "circular references between parent and child tags MUST NOT be used".',
+                $item->path,
+                $name,
+            ));
+        }
+
+        $parent = $item->get('parent')->stringOrNull();
+
+        $registry->declareTag($name, new Tags\Tag(
+            name: $name,
+            description: $item->get('description')->stringOrNull(),
+            externalDocs: $this->readExternalDocs($item->get('externalDocs')),
+            extensions: $item->extensions(),
+            summary: $item->get('summary')->stringOrNull(),
+            parent: $parent === null ? null : $this->readTag($registry, $parent, $nodes, $items, [...$path, $name => true]),
+            kind: $item->get('kind')->stringOrNull(),
+        ));
+
+        return $items[$name] = $registry->tag($name);
     }
 
     private function readExternalDocs(Node $node): ?ExternalDocs

@@ -293,6 +293,7 @@ final readonly class PathsReader
                 description: $item->get('description')->stringOrNull(),
                 variables: $variables === [] ? null : Servers\Variables::fromArray($variables),
                 extensions: $item->extensions(),
+                name: $item->get('name')->stringOrNull(),
             );
         }
 

@@ -60,7 +60,7 @@ final readonly class Link
         }
 
         if ($this->server !== null) {
-            $result['server'] = $this->server->toObject();
+            $result['server'] = $this->server->toObject($process);
         }
 
         return (object) $this->extensions->appendTo($result);

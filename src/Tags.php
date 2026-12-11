@@ -4,9 +4,12 @@ declare(strict_types = 1);
 
 namespace EugeneErg\OpenApi;
 
+use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
 use EugeneErg\OpenApi\Support\ListedItems;
 use EugeneErg\OpenApi\Tags\Tag;
 use stdClass;
+
+use function sprintf;
 
 final readonly class Tags
 {
@@ -25,12 +28,16 @@ final readonly class Tags
      *
      * @return list<stdClass>
      */
-    public function toArray(): array
+    public function toArray(?Process $process = null): array
     {
         $result = [];
 
         foreach ($this->items as $tag) {
-            $result[] = $tag->toObject();
+            if ($tag->parent !== null && $process !== null) {
+                self::assertDeclared($tag, $process);
+            }
+
+            $result[] = $tag->toObject($process);
         }
 
         return $result;
@@ -51,5 +58,28 @@ final readonly class Tags
         }
 
         return $result;
+    }
+
+    /**
+     * "The named tag MUST exist in the API description": in the tags of this document or
+     * of another one built together with it.
+     */
+    private static function assertDeclared(Tag $tag, Process $process): void
+    {
+        $parent = $tag->parent?->name;
+
+        foreach ($process->builder->openapi as $openapi) {
+            foreach ($openapi->tags->items as $declared) {
+                if ($declared->name === $parent) {
+                    return;
+                }
+            }
+        }
+
+        throw new InvalidArgumentOpenapiException(sprintf(
+            'Tag "%s" is nested under "%s", which is not declared in the tags of any document.',
+            $tag->name,
+            $parent,
+        ));
     }
 }
