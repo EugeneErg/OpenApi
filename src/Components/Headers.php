@@ -41,7 +41,7 @@ final readonly class Headers
         $result = [];
 
         foreach ($this->items as $name => $header) {
-            $result[$name] = $header->toObject($process);
+            $result[$name] = ($process->fragmentRef($header) ?? $header->toObject($process));
         }
 
         return (object) $result;

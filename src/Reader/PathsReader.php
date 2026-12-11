@@ -90,7 +90,7 @@ final readonly class PathsReader
     public function buildPath(Node $node): Path
     {
         if ($node->has('$ref')) {
-            $result = $this->registry->resolve($this->registry->pointerOf($node->get('$ref')->string(), $node));
+            $result = $this->registry->resolve($this->registry->pointerOf($node->get('$ref')->string(), $node, 'path'));
 
             return $result instanceof Path ? $result : throw $node->unexpected('a path item');
         }

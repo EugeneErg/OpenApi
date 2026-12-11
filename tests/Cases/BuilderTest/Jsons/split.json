@@ -1,0 +1,69 @@
+{
+    "openapi.json": {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Split",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/users": {
+                "$ref": "paths/users.json"
+            }
+        },
+        "components": {
+            "schemas": {
+                "User": {
+                    "$ref": "components/schemas/User.json"
+                },
+                "Users": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/components/schemas/User"
+                    }
+                }
+            },
+            "responses": {
+                "NotFound": {
+                    "$ref": "components/responses/NotFound.json"
+                }
+            }
+        }
+    },
+    "components/schemas/User.json": {
+        "type": "object",
+        "properties": {
+            "id": {
+                "type": "integer"
+            },
+            "name": {
+                "type": "string"
+            }
+        },
+        "required": [
+            "id"
+        ]
+    },
+    "components/responses/NotFound.json": {
+        "description": "Not found."
+    },
+    "paths/users.json": {
+        "get": {
+            "responses": {
+                "200": {
+                    "description": "The users.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "../openapi.json#/components/schemas/Users"
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "$ref": "../components/responses/NotFound.json"
+                }
+            },
+            "operationId": "listUsers"
+        }
+    }
+}

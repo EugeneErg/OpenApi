@@ -40,7 +40,7 @@ final readonly class Callbacks
         $result = [];
 
         foreach ($this->items as $name => $callback) {
-            $result[$name] = $callback->toObject($process);
+            $result[$name] = ($process->fragmentRef($callback) ?? $callback->toObject($process));
         }
 
         return (object) $result;

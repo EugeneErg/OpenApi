@@ -5,14 +5,20 @@ declare(strict_types = 1);
 namespace Tests;
 
 use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components\Examples\Example;
+use EugeneErg\OpenApi\Components\Links\Link;
+use EugeneErg\OpenApi\Components\Parameters\ContentParameter;
+use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderSchemaParameter;
+use EugeneErg\OpenApi\Components\Parameters\Parameter;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
+use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
+use EugeneErg\OpenApi\Components\Responses\Response;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
 use EugeneErg\OpenApi\Info;
 use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\PathItems;
+use EugeneErg\OpenApi\Paths\Path;
 use PHPUnit\Framework\TestCase;
-use UnexpectedValueException;
-
-use function is_array;
-use function is_string;
-use function sprintf;
 
 final class BuilderTest extends TestCase
 {
@@ -45,7 +51,7 @@ final class BuilderTest extends TestCase
     /**
      * @dataProvider providePrepareToSaveSuccessCases
      *
-     * @param array<string, Openapi> $openapi
+     * @param array<string, AbstractSchema|Content|ContentParameter|Example|HeaderSchemaParameter|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response> $openapi
      */
     public function testPrepareToSaveSuccess(array $openapi, string $expected): void
     {
@@ -57,7 +63,7 @@ final class BuilderTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, Openapi>, string}>
+     * @return iterable<string, array{array<string, AbstractSchema|Content|ContentParameter|Example|HeaderSchemaParameter|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response>, string}>
      */
     public static function providePrepareToSaveSuccessCases(): iterable
     {
@@ -67,34 +73,7 @@ final class BuilderTest extends TestCase
 
             self::assertFileExists($jsonPath);
 
-            yield $name => [self::loadDocuments($objectPath), (string) file_get_contents($jsonPath)];
+            yield $name => [BuilderCases::load($objectPath), (string) file_get_contents($jsonPath)];
         }
-    }
-
-    /**
-     * @return array<string, Openapi>
-     */
-    private static function loadDocuments(string $path): array
-    {
-        $documents = require $path;
-
-        if (!is_array($documents)) {
-            throw new UnexpectedValueException(sprintf('Case "%s" must return an array.', $path));
-        }
-
-        $result = [];
-
-        foreach ($documents as $fileName => $document) {
-            if (!is_string($fileName) || !$document instanceof Openapi) {
-                throw new UnexpectedValueException(sprintf(
-                    'Case "%s" must return a map of file name to Openapi.',
-                    $path,
-                ));
-            }
-
-            $result[$fileName] = $document;
-        }
-
-        return $result;
     }
 }

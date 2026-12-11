@@ -27,7 +27,7 @@ final readonly class RequestBodies
         $result = [];
 
         foreach ($this->items as $name => $item) {
-            $result[$name] = $item->toObject($process);
+            $result[$name] = ($process->fragmentRef($item) ?? $item->toObject($process));
         }
 
         return (object) $result;

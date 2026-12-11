@@ -117,7 +117,9 @@ final readonly class Resource
 
             // the builder writes the "#anchor" string itself: the target carries the anchor,
             // and the reference has no name of its own
-            $anchor = $this->dynamicRef->resource === null ? null : $this->dynamicRef->resource->dynamicAnchor;
+            // a schema that refers to itself — a tree, the everyday case — sees itself deferred
+            $target = $this->dynamicRef instanceof DeferredSchema ? $this->dynamicRef->resolve() : $this->dynamicRef;
+            $anchor = $target->resource === null ? null : $target->resource->dynamicAnchor;
 
             if ($anchor === null) {
                 throw new InvalidSchemaOpenapiException(
@@ -129,11 +131,11 @@ final readonly class Resource
             // in a neighbouring file has to be named with that file. A target that no
             // document declares as a component cannot be named at all: written out in
             // place, it has no address, and the reference would lead nowhere.
-            $file = $process->fileOfSchema($this->dynamicRef);
+            $file = $process->fileOfSchema($target);
 
             if ($file === null) {
                 throw new InvalidSchemaOpenapiException(
-                    'The target of "$dynamicRef" must be registered in components.schemas: '
+                    'The target of "$dynamicRef" must be registered in components.schemas or kept in a file of its own: '
                     . 'a dynamic anchor is found by name, and a schema written out in place has no name.',
                 );
             }

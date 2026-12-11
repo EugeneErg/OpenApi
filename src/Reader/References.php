@@ -32,4 +32,17 @@ final class References
 
     /** @var array<string, Tag> the ones the top level declares, by name */
     public array $tags = [];
+
+    /** @var array<string, string> fragment file => what it holds, as the first reference to it said */
+    public array $fragmentKinds = [];
+
+    /** @var array<string, string> fragment file => the document whose dialect it is read in */
+    public array $fragmentContexts = [];
+
+    /**
+     * Declares what a fragment file holds, the way a document declares its components.
+     *
+     * @var null|Closure(Registry, string, string): void
+     */
+    public ?Closure $fragmentDeclarer = null;
 }

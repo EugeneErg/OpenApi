@@ -12,9 +12,6 @@ use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
 use function count;
-use function is_array;
-use function is_string;
-use function sprintf;
 
 /**
  * The verbose form is the same specification, written out in full.
@@ -44,7 +41,7 @@ final class VerboseTest extends TestCase
     public static function provideVerboseDocumentMeansTheSameCases(): iterable
     {
         foreach (glob(__DIR__ . '/Cases/BuilderTest/Objects/*.php') ?: [] as $objectPath) {
-            $documents = self::load((string) $objectPath);
+            $documents = BuilderCases::documents((string) $objectPath);
 
             // the multi-file cases are read together only: a single read knows nothing
             // of the neighbours and will not resolve the references between the files
@@ -76,29 +73,5 @@ final class VerboseTest extends TestCase
         return (new JsonEncoder())->encode(
             $result['openapi.json'] ?? throw new UnexpectedValueException('Builder returned nothing.'),
         );
-    }
-
-    /**
-     * @return array<string, Openapi>
-     */
-    private static function load(string $path): array
-    {
-        $documents = require $path;
-
-        if (!is_array($documents)) {
-            throw new UnexpectedValueException(sprintf('Case "%s" must return an array.', $path));
-        }
-
-        $result = [];
-
-        foreach ($documents as $fileName => $document) {
-            if (!is_string($fileName) || !$document instanceof Openapi) {
-                throw new UnexpectedValueException(sprintf('Case "%s" returned an unexpected value.', $path));
-            }
-
-            $result[$fileName] = $document;
-        }
-
-        return $result;
     }
 }

@@ -4,14 +4,25 @@ declare(strict_types = 1);
 
 namespace EugeneErg\OpenApi;
 
+use EugeneErg\OpenApi\Components\Examples\Example;
+use EugeneErg\OpenApi\Components\Links\Link;
+use EugeneErg\OpenApi\Components\Parameters\ContentParameter;
+use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderSchemaParameter;
+use EugeneErg\OpenApi\Components\Parameters\Parameter;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
+use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
+use EugeneErg\OpenApi\Components\Responses\Response;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\DeferredSchema;
 use EugeneErg\OpenApi\Components\Schemas\String\Strings;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas as UntypedSchemas;
 use EugeneErg\OpenApi\Exceptions\InvalidDocumentOpenapiException;
+use EugeneErg\OpenApi\Paths\Path;
 use EugeneErg\OpenApi\Reader\ComponentsReader;
 use EugeneErg\OpenApi\Reader\Node;
 use EugeneErg\OpenApi\Reader\PathsReader;
 use EugeneErg\OpenApi\Reader\Reads;
+use EugeneErg\OpenApi\Reader\References;
 use EugeneErg\OpenApi\Reader\Registry;
 use EugeneErg\OpenApi\Reader\SchemaReader;
 use EugeneErg\OpenApi\Serialization\DecoderInterface;
@@ -53,12 +64,41 @@ final readonly class Reader
     private const int UNREAD_SHOWN = 5;
 
     /**
+     * The documents of a description. Files that are not documents but a single object —
+     * `schemas/User.yaml`, as `redocly split` lays a description out — are read where
+     * they are referred to and are not returned: their objects live on inside the
+     * documents, and writing those back gives one self-contained file per document. To
+     * keep the layout, read with readDescription().
+     *
      * @param array<string, string> $contents a map of file name => contents
      * @param bool $strict complain about whatever the package did not understand
      *
      * @return array<string, Openapi>
      */
     public static function readAll(array $contents, ?DecoderInterface $decoder = null, bool $strict = true): array
+    {
+        return array_filter(
+            self::readDescription($contents, $decoder, $strict),
+            static fn (object $item): bool => $item instanceof Openapi,
+        );
+    }
+
+    /**
+     * Every file of a description: the documents, and the files that hold a single
+     * object — a schema, a path item, a response… The result is what Builder accepts, so
+     * a split description is written back split the same way:
+     *
+     *     new Builder(...Reader::readDescription($files, new YamlDecoder()));
+     *
+     * A file of one object has no version of its own: it is read in the dialect of the
+     * document that refers to it, and what it holds is what the reference expects there.
+     *
+     * @param array<string, string> $contents a map of file name => contents
+     * @param bool $strict complain about whatever the package did not understand
+     *
+     * @return array<string, AbstractSchema|Content|ContentParameter|Example|HeaderSchemaParameter|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response>
+     */
+    public static function readDescription(array $contents, ?DecoderInterface $decoder = null, bool $strict = true): array
     {
         $decoder ??= new JsonDecoder();
         $documents = [];
@@ -69,28 +109,68 @@ final readonly class Reader
         }
 
         $reader = new self();
-        $registry = new Registry($documents, array_key_first($documents) ?? '');
+        $references = new References();
+        $registry = new Registry($documents, array_key_first($documents) ?? '', $references);
+        $references->fragmentDeclarer = static function (Registry $scoped, string $file, string $kind) use (
+            $reader,
+            $documents,
+        ): void {
+            $reader->declareFragment($scoped, $file, $kind, $documents[$file] ?? new Node(null, $file));
+        };
 
         // One registry for every file: a schema referred to from a neighbouring document
         // has to be the same object, or the reference unfolds into a copy.
         foreach ($documents as $name => $document) {
-            $scoped = $registry->withFile($name);
+            if (!$registry->isFragment($name)) {
+                $scoped = $registry->withFile($name);
 
-            $reader->readTags($scoped, $document->get('tags'));
-            $reader->declare($scoped, $document, $name);
+                $reader->readTags($scoped, $document->get('tags'));
+                $reader->declare($scoped, $document, $name);
+            }
         }
 
         $result = [];
 
         foreach (array_keys($documents) as $fileName) {
-            $result[$fileName] = $reader->readDocument($registry->withFile($fileName), $documents, $fileName);
+            if (!$registry->isFragment($fileName)) {
+                $result[$fileName] = $reader->readDocument($registry->withFile($fileName), $documents, $fileName);
+            }
+        }
+
+        if ($result === [] && $documents !== []) {
+            throw new InvalidDocumentOpenapiException(
+                'None of the files is an OpenAPI document: a file without the "openapi" field is read '
+                . 'in the dialect of the document that refers to it, so pass that document too.',
+            );
+        }
+
+        // `redocly split` moves every component into a file and keeps no declaration of it,
+        // so a component nothing used becomes a file nothing refers to; its directory says
+        // what it holds
+        foreach ($registry->unreferencedFragments() as $file) {
+            $registry->adopt($file, self::kindByDirectory($file) ?? throw new InvalidDocumentOpenapiException(sprintf(
+                'Nothing refers to "%s": a file without the "openapi" field is read where a document refers '
+                . 'to it, as what that place expects — or, in a components/<section>/ directory, as a component.',
+                $file,
+            )), self::soleDialect($registry, $result, $file));
+        }
+
+        // in the order the files were passed
+        $ordered = [];
+
+        foreach (array_keys($documents) as $fileName) {
+            $ordered[$fileName] = $registry->isFragment($fileName)
+                ? self::fragmentOf($registry->fragment($fileName), $fileName)
+                : $result[$fileName] ?? throw new InvalidDocumentOpenapiException(
+                    sprintf('Document "%s" could not be read.', $fileName),
+                );
         }
 
         if ($strict) {
             self::assertEverythingRead($reads, $documents);
         }
 
-        return $result;
+        return $ordered;
     }
 
     public static function read(string $content, ?DecoderInterface $decoder = null, bool $strict = true): Openapi
@@ -185,15 +265,11 @@ final readonly class Reader
         // A Callback Object is a map of expressions rather than a single object, so it is
         // declared here instead of among SECTIONS: the paths reader builds it
         foreach ($components->get('callbacks')->map() as $name => $node) {
-            $pointer = $fileName . '#/components/callbacks/' . self::escape((string) $name);
-
-            $registry->declare(
-                $pointer,
+            $this->declareCallbackComponent(
+                $registry,
+                $fileName . '#/components/callbacks/' . self::escape((string) $name),
                 $node,
-                static fn (Node $item): object => self::pathsReader($registry)->callback($item),
             );
-
-            $this->declareCallback($registry, $pointer, $node);
         }
 
         foreach ($document->get('paths')->map() as $template => $node) {
@@ -206,6 +282,114 @@ final readonly class Reader
         foreach ($document->get('webhooks')->map() as $name => $node) {
             $this->declarePath($registry, $fileName . '#/webhooks/' . self::escape((string) $name), $node);
         }
+    }
+
+    /**
+     * What a file holds by the directory `redocly split` puts it in:
+     * `components/schemas/User.yaml` is a schema.
+     */
+    private static function kindByDirectory(string $file): ?string
+    {
+        if (preg_match('{(?:^|/)components/([^/]+)/[^/]+$}', $file, $match) !== 1) {
+            return null;
+        }
+
+        return [
+            'schemas' => 'schema',
+            'responses' => 'response',
+            'parameters' => 'parameterComponent',
+            'examples' => 'example',
+            'requestBodies' => 'requestBody',
+            'headers' => 'header',
+            'links' => 'link',
+            'callbacks' => 'callback',
+            'pathItems' => 'path',
+            'mediaTypes' => 'mediaType',
+        ][$match[1]] ?? null;
+    }
+
+    /**
+     * The document a file nothing refers to is read for: any, when they all speak one
+     * version of OpenAPI.
+     *
+     * @param array<string, Openapi> $documents
+     */
+    private static function soleDialect(Registry $registry, array $documents, string $file): string
+    {
+        $result = null;
+
+        foreach ($documents as $fileName => $document) {
+            $result ??= [$fileName, $document->version->featureSet()];
+
+            if ($document->version->featureSet() !== $result[1]) {
+                throw new InvalidDocumentOpenapiException(sprintf(
+                    'Nothing refers to "%s", and the documents speak different versions of OpenAPI: a file '
+                    . 'without the "openapi" field is read in the dialect of the document that refers to it.',
+                    $file,
+                ));
+            }
+        }
+
+        return $result[0] ?? $registry->documentFile();
+    }
+
+    /**
+     * A file that holds one object is declared the way a component is: by what it holds.
+     */
+    private function declareFragment(Registry $registry, string $file, string $kind, Node $node): void
+    {
+        $pointer = $file . '#';
+
+        match ($kind) {
+            'schema' => $this->declareSchema($registry, $pointer, $node),
+            'path' => $this->declarePath($registry, $pointer, $node),
+            'callback' => $this->declareCallbackComponent($registry, $pointer, $node),
+            'example', 'parameterComponent', 'header', 'requestBody', 'response', 'link', 'mediaType' => $registry->declare(
+                $pointer,
+                $node,
+                static fn (Node $item): object => self::readSection($registry, $kind, $item),
+            ),
+            default => throw new InvalidDocumentOpenapiException(sprintf(
+                'A reference points at "%s", but no file of its own can stand in that place.',
+                $file,
+            )),
+        };
+    }
+
+    /**
+     * @return AbstractSchema|Content|ContentParameter|Example|HeaderSchemaParameter|Link|Parameter|Path|PathItems|RequestBody|Response
+     */
+    private static function fragmentOf(object $item, string $file): object
+    {
+        if ($item instanceof DeferredSchema) {
+            $item = $item->resolve();
+        }
+
+        return match (true) {
+            $item instanceof AbstractSchema,
+            $item instanceof Content,
+            $item instanceof ContentParameter,
+            $item instanceof Example,
+            $item instanceof HeaderSchemaParameter,
+            $item instanceof Link,
+            $item instanceof Parameter,
+            $item instanceof Path,
+            $item instanceof PathItems,
+            $item instanceof RequestBody,
+            $item instanceof Response => $item,
+            default => throw new InvalidDocumentOpenapiException(sprintf('"%s" holds %s.', $file, $item::class)),
+        };
+    }
+
+    private function declareCallbackComponent(Registry $registry, string $pointer, Node $node): void
+    {
+        $registry->declare(
+            $pointer,
+            $node,
+            static fn (Node $item): object => self::pathsReader($registry)->callback($item),
+        );
+
+        $this->declareCallback($registry, $pointer, $node);
     }
 
     /**

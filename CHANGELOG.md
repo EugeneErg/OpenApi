@@ -3,6 +3,45 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
+## [2.2.0]
+
+Descriptions split into files of one object each, as `redocly split` lays them out: read and
+written, the layout kept.
+
+### Added
+
+- **A file per object.** `Builder` takes, beside the documents, a schema, a path item, a response,
+  a request body, a parameter, a header, an example, a link, a media type or a callback under a file
+  name: `new Builder(...['openapi.yaml' => $api, 'schemas/User.yaml' => $user])`. Every use of the
+  object becomes a reference to its file, relative to the file that refers to it
+  (`$ref: ../schemas/User.yaml`, `$ref: '#'` for a schema that refers to itself); a declaration in
+  `components` is written as such a reference too, and an operation without an id is reached by
+  `operationRef: paths/users.yaml#/get`. The file is written in the dialect of the document that
+  refers to it; documents of different versions cannot share it. One object passed as two files is
+  kept in the first and referred to from the second.
+- **`Reader::readDescription()`** reads every file of such a description and returns what `Builder`
+  accepts, so `new Builder(...Reader::readDescription($files))` writes the layout back. A file
+  without the `openapi` field is read as what the place that refers to it expects, in the dialect of
+  the document that does; one nothing refers to is read by its directory (`components/schemas/` and
+  the like). The declaration in `components` and the file are one object. Files taken for two kinds
+  of object, or shared by documents of different versions, are refused.
+
+### Changed
+
+- **`Reader::readAll()` accepts split descriptions** and returns their documents only: writing them
+  back bundles the description into self-contained documents.
+- **References are resolved relative to the file they stand in**, as RFC 3986 resolves any:
+  `../openapi.yaml#/components/schemas/User` from `paths/users.yaml`. A key that matches as it is
+  still works. `$dynamicRef` and a discriminator `mapping` name files the same way; a mapping value
+  without `#` is a schema name first, as the specification recommends, and a file otherwise.
+- The place of a build failure names a file in a directory as `schemas/User.yaml/…` rather than
+  with the slash escaped.
+
+### Fixed
+
+- **A `$dynamicRef` to the schema it stands in** — the everyday tree — failed to build: the target
+  arrives deferred, and its anchor was not looked up through it.
+
 ## [2.1.0]
 
 OpenAPI 3.2. Its schemas are the same JSON Schema 2020-12 as in 3.1, so what is new lies around
