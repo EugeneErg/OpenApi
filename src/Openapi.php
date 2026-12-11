@@ -60,11 +60,22 @@ final readonly class Openapi
         public ?string $jsonSchemaDialect = null,
         ?PathItems $webhooks = null,
         ?Extensions $extensions = null,
+        /**
+         * `$self` (3.2): the URI of this document, and the base URI that its relative
+         * references are resolved against.
+         */
+        public ?string $self = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
 
+        if (!$version->isV32()) {
+            self::assertNoNewerFields($version, '3.2', [
+                '$self' => $self !== null,
+            ]);
+        }
+
         if (!$version->isV31()) {
-            self::assertNoV31Fields($version, [
+            self::assertNoNewerFields($version, '3.1', [
                 'webhooks' => $webhooks !== null && $webhooks->items !== [],
                 'jsonSchemaDialect' => $jsonSchemaDialect !== null,
                 'info.summary' => $info->summary !== null,
@@ -95,10 +106,13 @@ final readonly class Openapi
 
     public function toObject(Process $process): stdClass
     {
-        $result = [
-            'openapi' => $this->version->value,
-            'info' => $this->info->toObject(),
-        ];
+        $result = ['openapi' => $this->version->value];
+
+        if ($this->self !== null) {
+            $result['$self'] = $this->self;
+        }
+
+        $result['info'] = $this->info->toObject();
 
         // in 3.1 paths are optional when webhooks or components are there;
         // an empty object adds nothing in that case
@@ -393,15 +407,16 @@ final readonly class Openapi
     /**
      * @param array<string, bool> $used
      */
-    private static function assertNoV31Fields(Version $version, array $used): void
+    private static function assertNoNewerFields(Version $version, string $since, array $used): void
     {
         $found = array_keys(array_filter($used));
 
         if ($found !== []) {
             throw new InvalidArgumentOpenapiException(sprintf(
-                '%s %s introduced in OpenAPI 3.1 and cannot be used with %s.',
+                '%s %s introduced in OpenAPI %s and cannot be used with %s.',
                 implode(', ', $found),
                 count($found) === 1 ? 'was' : 'were',
+                $since,
                 $version->value,
             ));
         }

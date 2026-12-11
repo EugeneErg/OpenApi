@@ -155,6 +155,7 @@ final readonly class Reader
             jsonSchemaDialect: $document->get('jsonSchemaDialect')->stringOrNull(),
             webhooks: $document->has('webhooks') ? $paths->pathItems($document->get('webhooks')) : null,
             extensions: $document->extensions(),
+            self: $document->get('$self')->stringOrNull(),
         );
     }
 
@@ -339,7 +340,7 @@ final readonly class Reader
         $value = $document->get('openapi')->string();
 
         return Version::tryFrom($value) ?? throw $document->get('openapi')->unexpected(
-            'a supported OpenAPI version (3.0.0-3.0.4, 3.1.0, 3.1.1)',
+            'a supported OpenAPI version (3.0.0-3.0.4, 3.1.0-3.1.2, 3.2.0, 3.2.1)',
         );
     }
 

@@ -202,7 +202,7 @@ final class RandomDocument
         $result = [];
 
         for ($i = 0; $i < $count; ++$i) {
-            $version = $i % 2 === 0 ? Version::V303 : Version::V311;
+            $version = [Version::V303, Version::V311, Version::V320][$i % 3];
             $result[sprintf('mixed%d.json', $i)] = (new self($seed * 31 + $i, $version))->build();
         }
 
@@ -384,6 +384,10 @@ final class RandomDocument
                 ? PathItems::fromArray([$this->name() => $this->path([])])
                 : null,
             extensions: $this->extensions(),
+            // a document with $self is referred to by it: the reader has to find it again
+            self: $this->isV32() && $this->chance(50)
+                ? sprintf('https://example.com/specs/v%d/doc%d.json', $this->current % 2, $this->current)
+                : null,
         );
     }
 
@@ -1278,6 +1282,11 @@ final class RandomDocument
     private function isV31(): bool
     {
         return $this->version->isV31();
+    }
+
+    private function isV32(): bool
+    {
+        return $this->version->isV32();
     }
 
     /**
