@@ -252,6 +252,7 @@ final class RandomDocument
                 propertyName: 'kind',
                 mapping: new Schemas\Untyped\Schemas(first: $first, second: $second),
                 extensions: $this->isV31() ? $this->extensions() : null,
+                defaultMapping: $this->isV32() && $this->chance(50) ? $first : null,
             ),
         ), $count);
 
@@ -867,6 +868,17 @@ final class RandomDocument
 
     private function example(): Example
     {
+        // 3.2: the data and the way it is sent, instead of one ambiguous value
+        if ($this->isV32() && $this->chance(40)) {
+            $word = $this->word();
+
+            return new Example(
+                summary: $this->chance(50) ? $this->sentence() : null,
+                dataValue: new Schemas\Untyped\Value($word),
+                serializedValue: $this->chance(50) ? $word : null,
+            );
+        }
+
         return new Example(
             value: new Schemas\Untyped\Value($this->chance(40)
                 ? Schemas\Object\OpenapiObject::fromArray([$this->word() => $this->word()])

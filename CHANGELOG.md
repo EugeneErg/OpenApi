@@ -53,6 +53,12 @@ them; the package writes and reads it field by field.
   `Flows::create…()` takes it as its last argument, and `Flows::createDeviceAuthorization()`
   makes a scheme of it alone. An oauth2 scheme has `oauth2MetadataUrl` (RFC 8414), and any
   scheme can be `deprecated`.
+- **Examples as data and as sent**: `Example(dataValue: …, serializedValue: …)`, with the
+  exclusions the specification sets between them, `value` and `externalValue`.
+- **`Discriminator(defaultMapping: $schema)`**, a registered schema written as its reference.
+  The reader accepts schema names in `mapping` and `defaultMapping` too, not only references.
+- **`Xml(nodeType: NodeType::Attribute)`** — `element`, `attribute`, `text`, `cdata`, `none` —
+  which replaces the deprecated `attribute` and `wrapped` and excludes them.
 
 ### Fixed
 

@@ -28,6 +28,11 @@ final readonly class Discriminator
         public string $propertyName,
         ?AbstractSchemas $mapping = null,
         ?Extensions $extensions = null,
+        /**
+         * The schema for a payload without the discriminating property, or with a value
+         * that nothing maps (3.2). It "MUST" be given when the property is optional.
+         */
+        public ?AbstractSchema $defaultMapping = null,
     ) {
         $this->extensions = $extensions ?? new Extensions();
         $this->mapping = $mapping ?? new Schemas();
@@ -55,6 +60,15 @@ final readonly class Discriminator
             }
 
             $result['mapping'] = (object) $mapping;
+        }
+
+        if ($this->defaultMapping !== null) {
+            $process->assertV32('defaultMapping of a discriminator');
+
+            $result['defaultMapping'] = $process->findSchema($this->defaultMapping)->{'$ref'}
+                ?? throw new ComponentsNotFoundOpenapiException(
+                    'Discriminator defaultMapping must point to a schema registered in components.schemas.',
+                );
         }
 
         if ($this->extensions->items !== []) {

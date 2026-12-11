@@ -7,10 +7,15 @@ namespace Tests;
 use Closure;
 use EugeneErg\OpenApi\Builder;
 use EugeneErg\OpenApi\Components;
+use EugeneErg\OpenApi\Components\Examples;
+use EugeneErg\OpenApi\Components\Examples\Example;
 use EugeneErg\OpenApi\Components\Parameters;
 use EugeneErg\OpenApi\Components\RequestBodies;
 use EugeneErg\OpenApi\Components\Responses;
 use EugeneErg\OpenApi\Components\Schemas;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\Discriminator;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\NodeType;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\Xml;
 use EugeneErg\OpenApi\Components\SecuritySchemes;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
@@ -418,6 +423,78 @@ final class Oas32Test extends TestCase
             'deprecated security schemes, oauth2MetadataUrl, the deviceAuthorization flow were introduced in OpenAPI 3.2',
         ];
 
+        $data = new Schemas\Untyped\Value('Tom');
+
+        // dataValue: "If this field is present, value MUST be absent"
+        yield 'value beside dataValue' => [
+            static fn () => new Example(value: $data, dataValue: $data),
+            'Example cannot have value beside dataValue or serializedValue',
+        ];
+
+        yield 'serializedValue beside externalValue' => [
+            static fn () => new Example(externalValue: 'https://example.com/tom.xml', serializedValue: '<pet/>'),
+            'Example cannot have both serializedValue and externalValue',
+        ];
+
+        yield 'dataValue in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(examples: new Examples(Tom: new Example(dataValue: $data))),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'dataValue of an example is only available since OpenAPI 3.2',
+        ];
+
+        // attribute and wrapped: "If nodeType is present, this field MUST NOT be present"
+        yield 'nodeType beside attribute' => [
+            static fn () => new Xml(attribute: true, nodeType: NodeType::Attribute),
+            'An XML object with nodeType has no attribute or wrapped',
+        ];
+
+        yield 'nodeType in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(schemas: new Schemas\Untyped\Schemas(
+                    Name: new Schemas\String\Schema(xml: new Xml(nodeType: NodeType::Text)),
+                )),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'nodeType of an XML object is only available since OpenAPI 3.2',
+        ];
+
+        $cat = new Schemas\Object\Schema();
+        $other = new Schemas\Object\Schema();
+
+        yield 'defaultMapping to a schema registered nowhere' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(schemas: new Schemas\Untyped\Schemas(
+                    Cat: $cat,
+                    Pet: new Schemas\Untyped\Schema(
+                        oneOf: new Schemas\Untyped\Schemas($cat, $other),
+                        discriminator: new Discriminator('petType', defaultMapping: $other),
+                    ),
+                )),
+                version: Version::V320,
+            )]))->prepareToSave(),
+            'defaultMapping must point to a schema registered in components.schemas',
+        ];
+
+        yield 'defaultMapping in 3.1' => [
+            static fn () => (new Builder(...['openapi.json' => new Openapi(
+                info: self::info(),
+                components: new Components(schemas: new Schemas\Untyped\Schemas(
+                    Cat: $cat,
+                    Pet: new Schemas\Untyped\Schema(
+                        oneOf: new Schemas\Untyped\Schemas($cat),
+                        discriminator: new Discriminator('petType', defaultMapping: $cat),
+                    ),
+                )),
+                version: Version::V311,
+            )]))->prepareToSave(),
+            'defaultMapping of a discriminator is only available since OpenAPI 3.2',
+        ];
+
         // the template of the path holds for the additional methods as for the others
         yield 'a path parameter missing on an additional method' => [
             static fn () => new Openapi(
@@ -453,6 +530,37 @@ final class Oas32Test extends TestCase
         $built = (new Builder(...$documents))->encode();
 
         self::assertStringContainsString('"parent": "accounts"', $built['a.json'] ?? '');
+    }
+
+    /**
+     * A value of `mapping` or `defaultMapping` may be a schema name: `defaultMapping:
+     * OtherPet` is the example of the specification itself.
+     */
+    public function testMappingValuesMayBeSchemaNames(): void
+    {
+        $openapi = Reader::read(self::json([
+            'openapi' => '3.2.0',
+            'info' => ['title' => 'Pets', 'version' => '1'],
+            'components' => ['schemas' => [
+                'Cat' => ['type' => 'object'],
+                'OtherPet' => ['type' => 'object'],
+                'Pet' => [
+                    'oneOf' => [['$ref' => '#/components/schemas/Cat'], ['$ref' => '#/components/schemas/OtherPet']],
+                    'discriminator' => ['propertyName' => 'petType', 'mapping' => ['cat' => 'Cat'], 'defaultMapping' => 'OtherPet'],
+                ],
+            ]],
+        ]));
+
+        $schemas = $openapi->components->schemas->items;
+        $pet = $schemas['Pet'] ?? null;
+
+        self::assertInstanceOf(Schemas\Untyped\Schema::class, $pet);
+
+        $discriminator = $pet->discriminator;
+
+        self::assertNotNull($discriminator);
+        self::assertSame($schemas['Cat'] ?? null, $discriminator->mapping->items['cat'] ?? null);
+        self::assertSame($schemas['OtherPet'] ?? null, $discriminator->defaultMapping);
     }
 
     /**
