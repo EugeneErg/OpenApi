@@ -648,17 +648,29 @@ final class ReaderTest extends TestCase
             ]]]]),
             'expected one media type',
         ];
+    }
 
-        // as a component such a parameter has no place: its media type is part of where
-        // it is used, so components.headers is the only section that can hold one
-        yield 'a content parameter registered as a component' => [
-            self::malformedDocument(['components' => ['parameters' => ['Filter' => [
-                'name' => 'filter',
-                'in' => 'query',
+    /**
+     * A Parameter Object with `content` is as legal in components.parameters as anywhere:
+     * the registration keeps its location, and its uses stay references to it.
+     */
+    public function testAContentParameterComponentSurvivesRoundTrip(): void
+    {
+        $json = (string) json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'Content parameters', 'version' => '1.0.0'],
+            'paths' => ['/users' => ['get' => [
+                'responses' => ['200' => ['description' => 'OK']],
+                'parameters' => [['$ref' => '#/components/parameters/Filter']],
+            ]]],
+            'components' => ['parameters' => ['Filter' => [
                 'content' => ['application/json' => ['schema' => ['type' => 'string']]],
-            ]]]]),
-            'content parameters are stored per usage',
-        ];
+                'in' => 'query',
+                'name' => 'filter',
+            ]]],
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+        self::assertEquals(json_decode($json), self::build(Reader::read($json)));
     }
 
     public function testRejectsUnsupportedVersion(): void

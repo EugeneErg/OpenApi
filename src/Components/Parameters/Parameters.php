@@ -11,6 +11,7 @@ use EugeneErg\OpenApi\Components\Parameters\Cookie\Cookies;
 use EugeneErg\OpenApi\Components\Parameters\Header\Headers;
 use EugeneErg\OpenApi\Components\Parameters\Path\Paths;
 use EugeneErg\OpenApi\Components\Parameters\Query\Queries;
+use EugeneErg\OpenApi\Components\Parameters\Querystring\Querystrings;
 use EugeneErg\OpenApi\Exceptions\ComponentsNotFoundOpenapiException;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
 use EugeneErg\OpenApi\Process;
@@ -28,19 +29,28 @@ final readonly class Parameters
     public Cookies $cookies;
     public Paths $paths;
     public Queries $queries;
+    public Querystrings $querystring;
 
     public function __construct(
         ?Headers $headers = null,
         ?Cookies $cookies = null,
         ?Paths $paths = null,
         ?Queries $queries = null,
+        /** The whole query string as one parameter (3.2); excludes `queries`. */
+        ?Querystrings $querystring = null,
     ) {
         $this->headers = $headers ?? new Headers();
         $this->cookies = $cookies ?? new Cookies();
         $this->paths = $paths ?? new Paths();
         $this->queries = $queries ?? new Queries();
+        $this->querystring = $querystring ?? new Querystrings();
+
+        if (self::isUsed($this->querystring) && self::isUsed($this->queries)) {
+            throw self::bothQueryForms();
+        }
+
         $this->items = array_values(array_filter(
-            [$headers, $cookies, $paths, $queries],
+            [$headers, $cookies, $paths, $queries, $querystring],
             static fn (?AbstractParameters $item): bool => $item !== null,
         ));
     }
@@ -58,6 +68,10 @@ final readonly class Parameters
 
         foreach ($this->items as $parameter) {
             $in = $parameter->in();
+
+            if ($in === In::Querystring && self::isUsed($parameter)) {
+                $process->assertV32('A querystring parameter');
+            }
 
             foreach ($parameter->items as $name => $item) {
                 if ($item instanceof Reference) {
@@ -104,6 +118,22 @@ final readonly class Parameters
      * The parameter's name as components declares it: for a reference, and for a
      * parameter passed without a name, there is no other source of a name.
      */
+    /**
+     * "MUST NOT appear in the same operation (or in the operation's path-item) as any
+     * `in: query` parameters": the query string is either described whole or by its parts.
+     */
+    public static function bothQueryForms(): InvalidArgumentOpenapiException
+    {
+        return new InvalidArgumentOpenapiException(
+            'A querystring parameter describes the whole query string, so it cannot be combined with query parameters.',
+        );
+    }
+
+    public static function isUsed(AbstractParameters $parameters): bool
+    {
+        return $parameters->items !== [] || $parameters->registered !== [];
+    }
+
     private function declaredName(Process $process, In $in, AbstractParameter|Reference $item): ?string
     {
         $target = $item instanceof Reference ? $item->target : $item;

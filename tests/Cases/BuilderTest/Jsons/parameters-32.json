@@ -1,0 +1,100 @@
+{
+    "parameters.json": {
+        "openapi": "3.2.0",
+        "info": {
+            "title": "Parameters of 3.2",
+            "version": "1.0.0"
+        },
+        "paths": {
+            "/users": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "OK"
+                        }
+                    },
+                    "parameters": [
+                        {
+                            "required": true,
+                            "schema": {
+                                "type": "string"
+                            },
+                            "style": "cookie",
+                            "name": "session",
+                            "in": "cookie"
+                        },
+                        {
+                            "schema": {
+                                "type": "string"
+                            },
+                            "allowReserved": true,
+                            "name": "theme",
+                            "in": "cookie"
+                        },
+                        {
+                            "$ref": "#/components/parameters/Criteria"
+                        }
+                    ]
+                }
+            },
+            "/files/{path}": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "OK"
+                        }
+                    },
+                    "parameters": [
+                        {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object"
+                                    }
+                                }
+                            },
+                            "name": "raw",
+                            "in": "querystring"
+                        }
+                    ]
+                },
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "allowReserved": true,
+                        "name": "path",
+                        "in": "path"
+                    }
+                ]
+            }
+        },
+        "components": {
+            "parameters": {
+                "Criteria": {
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "limit": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "description": "The whole query string, as a form.",
+                    "in": "querystring",
+                    "name": "criteria"
+                }
+            }
+        }
+    }
+}
