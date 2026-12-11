@@ -5,15 +5,6 @@ follow [semver](https://semver.org/).
 
 ## [2.1.0]
 
-### Fixed
-
-- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
-  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
-  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
-  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
-
-## [2.1.0]
-
 OpenAPI 3.2. Its schemas are the same JSON Schema 2020-12 as in 3.1, so what is new lies around
 them; the package writes and reads it field by field.
 
@@ -62,6 +53,10 @@ them; the package writes and reads it field by field.
 
 ### Fixed
 
+- **A schema without a type that takes null, in 3.1.** 3.1 has no `nullable` flag and such a schema no type to
+  add `null` to, so the flag was lost: `nullable` around a `$ref` wrote the bare `$ref`. Now null is an
+  alternative to what the schema constrains, `anyOf: [<constraints>, {type: null}]`; title, description and the
+  other words about the schema stay outside. A schema that constrains nothing takes null as it is.
 - **A content parameter in `components.parameters` could not be read**, although the builder
   writes one and the specification allows it; the reader now keeps its location in the
   registration. Querystring parameters, which always have `content`, depend on it.
