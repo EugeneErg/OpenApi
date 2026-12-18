@@ -10,6 +10,7 @@ use stdClass;
 
 use function function_exists;
 use function in_array;
+use function is_array;
 use function is_scalar;
 
 /**
@@ -39,13 +40,14 @@ final readonly class YamlDecoder implements DecoderInterface
         }
 
         $count = 0;
-        $result = @yaml_parse($content, 0, $count, self::coreSchema());
+        $map = new stdClass();
+        $result = @yaml_parse($content, 0, $count, self::coreSchema($map));
 
         if ($result === false) {
             throw new InvalidDocumentOpenapiException('Document is not valid YAML.');
         }
 
-        return Structure::toObject($result);
+        return Structure::toObject($result, $map);
     }
 
     /**
@@ -58,9 +60,15 @@ final readonly class YamlDecoder implements DecoderInterface
      * scalar's original text, and here it is resolved anew by YAML 1.2: whatever is not a
      * number, a boolean or a null there stays a string.
      *
+     * ext-yaml also returns `{}` and `[]` as the same empty array, and `{0: a, 1: b}` as a
+     * list. So every map is marked as one (see Structure): `security: [{}]` stays a list of
+     * one empty requirement, not of an empty list. The mark is an array key, not an object,
+     * so the merge key `<<` keeps working: ext-yaml merges arrays only. Only `$map` itself
+     * marks, so a key of the document named like the mark is a key like any other.
+     *
      * @return array<string, callable(mixed, string, int): mixed>
      */
-    private static function coreSchema(): array
+    private static function coreSchema(object $map): array
     {
         $text = static fn (mixed $value): string => is_scalar($value) ? (string) $value : '';
 
@@ -78,6 +86,9 @@ final readonly class YamlDecoder implements DecoderInterface
                 true,
             ) ? null : $text($value),
             'tag:yaml.org,2002:timestamp' => $text,
+            'tag:yaml.org,2002:map' => static fn (mixed $value): mixed => is_array($value)
+                ? $value + [Structure::MAP => $map]
+                : $value,
         ];
     }
 

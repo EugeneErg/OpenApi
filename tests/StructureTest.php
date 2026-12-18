@@ -59,13 +59,46 @@ final class StructureTest extends TestCase
     }
 
     /**
-     * An empty structure is the one thing that cannot be told apart: `{}` and `[]` both
-     * arrive as an empty array, so it stays a list and Reader accepts either form where
-     * it expects a map.
+     * An unmarked empty array cannot be told apart: `{}` and `[]` both arrive as one, so it
+     * stays a list and Reader accepts either form where it expects a map.
      */
     public function testAnEmptyStructureStaysAList(): void
     {
         self::assertSame([], Structure::normalize([]));
+        self::assertSame([], Structure::normalize([], new stdClass()));
+    }
+
+    /**
+     * An object is a map, empty or numbered: symfony/yaml with Yaml::PARSE_OBJECT_FOR_MAP
+     * keeps `{}` apart from `[]` this way.
+     */
+    public function testAnObjectStaysAMap(): void
+    {
+        self::assertEquals(
+            (object) ['empty' => new stdClass(), 'numbered' => (object) ['0' => 'a'], 'list' => []],
+            Structure::normalize((object) ['empty' => new stdClass(), 'numbered' => (object) ['a'], 'list' => []]),
+        );
+    }
+
+    /**
+     * A parser that returns maps as arrays marks them: under Structure::MAP, with the very
+     * object it passes. Another object there is no mark.
+     */
+    public function testAMarkedArrayIsAMap(): void
+    {
+        $map = new stdClass();
+
+        self::assertEquals(
+            (object) ['empty' => new stdClass(), 'numbered' => (object) ['0' => 'a'], 'list' => []],
+            Structure::normalize([
+                'empty' => [Structure::MAP => $map],
+                'numbered' => ['a', Structure::MAP => $map],
+                'list' => [],
+                Structure::MAP => $map,
+            ], $map),
+        );
+        self::assertSame([[]], Structure::normalize([[]], $map));
+        self::assertInstanceOf(stdClass::class, Structure::normalize([Structure::MAP => new stdClass()], $map));
     }
 
     /**

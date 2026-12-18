@@ -3,6 +3,19 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
+## [2.2.1]
+
+### Fixed
+
+- **`YamlDecoder` keeps `{}` apart from `[]`.** ext-yaml returns both as an empty array, and a map
+  numbered `0, 1` as a list: `security: [{}]` (a requirement met without authorization) was read as
+  `[[]]`, and an empty `paths`, `components`, `properties` or `example` as a list. Now every map is
+  marked as one while parsing, so the YAML read is the same as the JSON of the same document; the
+  merge key `<<` still merges.
+- **`Structure` keeps an empty object a map.** A parser that returns maps as objects (symfony/yaml with
+  `Yaml::PARSE_OBJECT_FOR_MAP`) had its `{}` turned into `[]` all the same; the decoder over
+  symfony/yaml in README now passes that flag.
+
 ## [2.2.0]
 
 Descriptions split into files of one object each, as `redocly split` lays them out: read and

@@ -14,9 +14,20 @@ use function sprintf;
 /**
  * Brings what a YAML parser returns to the same shape json_decode gives: maps as
  * stdClass, lists as arrays.
+ *
+ * An object is a map, empty or not: a parser that returns maps as objects (symfony/yaml
+ * with Yaml::PARSE_OBJECT_FOR_MAP) keeps `{}` apart from `[]`. A parser that returns both as
+ * arrays loses that, and then an array is a list when it is empty or numbered 0, 1, 2… —
+ * unless the parser marked it a map: an array holding the given `$map` object under the key
+ * Structure::MAP is a map, whatever else it holds.
  */
 final readonly class Structure
 {
+    /**
+     * The key under which a parser marks an array that was a map; see the class.
+     */
+    public const string MAP = "\0map";
+
     /**
      * As deep as json_decode() goes by default: a document deeper than this is refused
      * rather than read, and the same bound keeps a cyclic structure from being walked
@@ -43,9 +54,9 @@ final readonly class Structure
         return $result;
     }
 
-    public static function toObject(mixed $value): stdClass
+    public static function toObject(mixed $value, ?object $map = null): stdClass
     {
-        $result = self::normalize($value);
+        $result = self::normalize($value, $map);
 
         if (!$result instanceof stdClass) {
             throw new InvalidDocumentOpenapiException(
@@ -56,12 +67,12 @@ final readonly class Structure
         return $result;
     }
 
-    public static function normalize(mixed $value): mixed
+    public static function normalize(mixed $value, ?object $map = null): mixed
     {
-        return self::walk($value, 0);
+        return self::walk($value, 0, $map);
     }
 
-    private static function walk(mixed $value, int $depth): mixed
+    private static function walk(mixed $value, int $depth, ?object $map): mixed
     {
         if ($depth > self::MAX_DEPTH) {
             // A YAML anchor may point at the node that carries it, and ext-yaml returns
@@ -76,21 +87,37 @@ final readonly class Structure
         }
 
         if (is_object($value)) {
-            $value = get_object_vars($value);
-        } elseif (!is_array($value)) {
+            return self::map(get_object_vars($value), $depth, $map);
+        }
+
+        if (!is_array($value)) {
             return $value;
         }
 
-        // An empty structure is indistinguishable: both `{}` and `[]` arrive as an empty
-        // array. It stays a list, and Reader accepts both forms where it expects a map.
-        if ($value === [] || array_is_list($value)) {
-            return array_map(static fn (mixed $item): mixed => self::walk($item, $depth + 1), $value);
+        if ($map !== null && ($value[self::MAP] ?? null) === $map) {
+            unset($value[self::MAP]);
+
+            return self::map($value, $depth, $map);
         }
 
+        // Unmarked, an empty structure is indistinguishable: both `{}` and `[]` arrive as an
+        // empty array. It stays a list, and Reader accepts both forms where it expects a map.
+        if ($value === [] || array_is_list($value)) {
+            return array_map(static fn (mixed $item): mixed => self::walk($item, $depth + 1, $map), $value);
+        }
+
+        return self::map($value, $depth, $map);
+    }
+
+    /**
+     * @param array<mixed> $fields
+     */
+    private static function map(array $fields, int $depth, ?object $map): stdClass
+    {
         $result = [];
 
-        foreach ($value as $key => $item) {
-            $result[(string) $key] = self::walk($item, $depth + 1);
+        foreach ($fields as $key => $item) {
+            $result[(string) $key] = self::walk($item, $depth + 1, $map);
         }
 
         return (object) $result;
