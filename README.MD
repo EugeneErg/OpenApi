@@ -716,7 +716,8 @@ the package took apart and knows that it changes nothing.
 Parsing JSON is built in. YAML needs `ext-yaml`, or a dozen lines of your own over
 `DecoderInterface`. `YamlDecoder` reads by the YAML 1.2 core schema, as OpenAPI requires: by default
 ext-yaml follows YAML 1.1 and turns `no` and `on` into booleans, and `12:30` and `1,5` into numbers.
-One limitation: `1e3` and `0o17` ext-yaml hands over as a string before the parsing even starts, so
+It also keeps `{}` apart from `[]`, which ext-yaml by itself returns alike: `security: [{}]` stays
+a requirement that may be met without authorization. One limitation: `1e3` and `0o17` ext-yaml hands over as a string before the parsing even starts, so
 they are better avoided in the numeric keywords.
 
 A decoder of your own over another parser:
@@ -730,7 +731,8 @@ final readonly class SymfonyYamlDecoder implements DecoderInterface
 {
     public function decode(string $content): \stdClass
     {
-        return Structure::toObject(Yaml::parse($content));
+        // maps as objects: otherwise `{}` and `[]` arrive alike, and `security: [{}]` reads as `[[]]`
+        return Structure::toObject(Yaml::parse($content, Yaml::PARSE_OBJECT_FOR_MAP));
     }
 }
 ```

@@ -72,13 +72,7 @@ const KNOWN_INVALID = [
  * silent about them is not an option, so strict reading names them, and here it is
  * written down who has them and why.
  */
-const KNOWN_EXTRA = [
-    // the "Applies To" table in the specification: name and in are declared for apiKey only
-    'immich' => [
-        '/components/securitySchemes/bearer/in',
-        '"in" on an http security scheme',
-    ],
-];
+const KNOWN_EXTRA = [];
 
 $selected = array_slice($argv, 1);
 $cache = sys_get_temp_dir() . '/eugene-erg-openapi-real-world';

@@ -24,10 +24,8 @@ use EugeneErg\OpenApi\Serialization\JsonEncoder;
 use EugeneErg\OpenApi\Serialization\YamlDecoder;
 use EugeneErg\OpenApi\Serialization\YamlEncoder;
 use PHPUnit\Framework\TestCase;
-use stdClass;
 
 use function extension_loaded;
-use function is_array;
 
 final class DecoderTest extends TestCase
 {
@@ -46,15 +44,13 @@ final class DecoderTest extends TestCase
     }
 
     /**
-     * Through ext-yaml an empty map and an empty list are indistinguishable: both `{}`
-     * and `[]` arrive as an empty array. Reader restores the shape, because it knows what
-     * is expected in every position, so the comparison here is up to that shape.
+     * As exact as JSON: ext-yaml returns `{}` and `[]` alike, but YamlDecoder marks every map.
      *
      * @dataProvider provideDocumentCases
      *
      * @param array<string, AbstractSchema|Content|ContentParameter|Example|Link|Openapi|Parameter|Path|PathItems|RequestBody|Response|SchemaParameter> $documents
      */
-    public function testYamlRoundTripPreservesEverythingButEmptyShape(array $documents): void
+    public function testYamlRoundTripIsExact(array $documents): void
     {
         if (!YamlDecoder::isAvailable()) {
             self::markTestSkipped('ext-yaml is not installed.');
@@ -63,10 +59,7 @@ final class DecoderTest extends TestCase
         foreach ((new Builder(...$documents))->prepareToSave() as $document) {
             $encoded = (new YamlEncoder())->encode($document);
 
-            self::assertSame(
-                self::withoutEmptyShape($document),
-                self::withoutEmptyShape((new YamlDecoder())->decode($encoded)),
-            );
+            self::assertEquals($document, (new YamlDecoder())->decode($encoded));
         }
     }
 
@@ -78,6 +71,39 @@ final class DecoderTest extends TestCase
         foreach (glob(__DIR__ . '/Cases/BuilderTest/Objects/*.php') ?: [] as $objectPath) {
             yield basename($objectPath, '.php') => [BuilderCases::load($objectPath)];
         }
+    }
+
+    /**
+     * Where `{}` and `[]` mean different things: `security: [{}]` is "or without authorization",
+     * `security: [[]]` is nothing OpenAPI knows. A map numbered 0, 1 is a map, not a list, and
+     * the merge key `<<` still merges.
+     */
+    public function testYamlKeepsMapsApartFromLists(): void
+    {
+        if (!YamlDecoder::isAvailable()) {
+            self::markTestSkipped('ext-yaml is not installed.');
+        }
+
+        $decoded = (new YamlDecoder())->decode(<<<'YAML'
+            security: [{}, {key: []}]
+            paths: {}
+            components: {}
+            properties: {}
+            example: {}
+            tags: []
+            numbered: {0: zero, 1: one}
+            base: &base {a: 1}
+            empty: &empty {}
+            merged:
+              <<: [*base, *empty]
+              b: 2
+            YAML);
+
+        self::assertSame(
+            '{"security":[{},{"key":[]}],"paths":{},"components":{},"properties":{},"example":{},"tags":[],'
+            . '"numbered":{"0":"zero","1":"one"},"base":{"a":1},"empty":{},"merged":{"a":1,"b":2}}',
+            json_encode($decoded),
+        );
     }
 
     public function testRejectsBrokenJson(): void
@@ -187,18 +213,5 @@ final class DecoderTest extends TestCase
             'date' => '2024-01-02',
             'ratio' => -0.0005,
         ], get_object_vars($decoded));
-    }
-
-    private static function withoutEmptyShape(mixed $value): mixed
-    {
-        if ($value instanceof stdClass) {
-            $value = get_object_vars($value);
-        }
-
-        if (!is_array($value)) {
-            return $value;
-        }
-
-        return $value === [] ? '<empty>' : array_map(self::withoutEmptyShape(...), $value);
     }
 }

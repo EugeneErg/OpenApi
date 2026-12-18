@@ -13,7 +13,6 @@ use EugeneErg\OpenApi\Components\Schemas\Abstract\Bounds;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Discriminator;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Resource;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\Xml;
-use EugeneErg\OpenApi\Exceptions\InvalidSchemaOpenapiException;
 use EugeneErg\OpenApi\Extensions;
 use EugeneErg\OpenApi\ExternalDocs;
 use EugeneErg\OpenApi\Process;
@@ -64,10 +63,6 @@ final readonly class Schema extends AbstractConditionSchema
         ?Extensions $extensions = null,
     ) {
         self::assertRange('String schema length', $this->minLength, $this->maxLength);
-
-        if ($contentSchema !== null && $contentMediaType === null) {
-            throw new InvalidSchemaOpenapiException('"contentSchema" is meaningless without "contentMediaType".');
-        }
 
         parent::__construct(
             type: $declareType ? 'string' : null,
