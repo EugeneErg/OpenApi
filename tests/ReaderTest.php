@@ -830,6 +830,14 @@ final class ReaderTest extends TestCase
             ],
         ];
 
+        // without contentMediaType, contentSchema "SHOULD be ignored" (JSON Schema 2020-12, 8.6):
+        // pointless, but allowed, and a document carries it so (immich does)
+        yield 'contentSchema without contentMediaType is kept on a string enum' => [
+            '3.1.0',
+            ['type' => 'string', 'contentSchema' => ['type' => 'object'], 'enum' => ['e30=']],
+            ['type' => 'string', 'const' => 'e30=', 'contentSchema' => ['type' => 'object']],
+        ];
+
         yield 'content annotations are dropped on an integer enum' => [
             '3.1.0',
             ['type' => 'integer', 'contentEncoding' => 'base64', 'enum' => [1, 2]],

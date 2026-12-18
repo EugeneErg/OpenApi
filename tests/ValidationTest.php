@@ -518,14 +518,6 @@ final class ValidationTest extends TestCase
             'is not registered in components.securitySchemes',
         ];
 
-        yield 'contentSchema without contentMediaType on an enum' => [
-            static fn () => new Schemas\String\EnumSchema(
-                new Schemas\String\Strings('e30='),
-                contentSchema: new Schemas\Object\Schema(),
-            ),
-            '"contentSchema" is meaningless without "contentMediaType"',
-        ];
-
         // the values of an enumeration are a list: a name there would be dropped when the
         // document is written, so passing one is an error rather than a silent loss
         yield 'named value among the values of an enum' => [

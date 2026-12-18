@@ -15,6 +15,9 @@ follow [semver](https://semver.org/).
 - **`Structure` keeps an empty object a map.** A parser that returns maps as objects (symfony/yaml with
   `Yaml::PARSE_OBJECT_FOR_MAP`) had its `{}` turned into `[]` all the same; the decoder over
   symfony/yaml in README now passes that flag.
+- **`contentSchema` without `contentMediaType` is read and kept.** JSON Schema 2020-12 says it
+  "SHOULD be ignored" then, not that it is invalid, and immich's document now carries it so; the string
+  schemas no longer refuse it.
 
 ## [2.2.0]
 

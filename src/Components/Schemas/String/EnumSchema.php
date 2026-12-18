@@ -47,10 +47,6 @@ final readonly class EnumSchema extends AbstractEnumSchema
         ?Resource $resource = null,
         ?Extensions $extensions = null,
     ) {
-        if ($contentSchema !== null && $contentMediaType === null) {
-            throw new InvalidSchemaOpenapiException('"contentSchema" is meaningless without "contentMediaType".');
-        }
-
         parent::__construct(
             enums: $enums,
             format: $format instanceof Format ? $format->value : $format,
