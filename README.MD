@@ -2,7 +2,7 @@
 
 An object-oriented builder of **OpenAPI 3.0, 3.1 and 3.2** specifications for PHP 8.3+.
 
-**Documentation:** https://eugeneerg.github.io/open-api-docs/: guides, recipes, a comparison with the other PHP packages.
+**Documentation:** https://eugeneerg.github.io/docs/open-api/: guides, recipes, a comparison with the other PHP packages.
 
 Schemas, parameters, responses and security schemes are described by ordinary PHP objects. When one
 and the same object is used in `components` and somewhere else as well, the build turns it into a
