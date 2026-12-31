@@ -713,29 +713,31 @@ What was read and dropped does not count as misunderstood in strict mode: `uniqu
 the siblings of a `$ref` in 3.0, `encoding` on JSON, an example beside an enumeration — all of that
 the package took apart and knows that it changes nothing.
 
-Parsing JSON is built in. YAML needs `ext-yaml`, or a dozen lines of your own over
-`DecoderInterface`. `YamlDecoder` reads by the YAML 1.2 core schema, as OpenAPI requires: by default
-ext-yaml follows YAML 1.1 and turns `no` and `on` into booleans, and `12:30` and `1,5` into numbers.
-It also keeps `{}` apart from `[]`, which ext-yaml by itself returns alike: `security: [{}]` stays
-a requirement that may be met without authorization. One limitation: `1e3` and `0o17` ext-yaml hands over as a string before the parsing even starts, so
-they are better avoided in the numeric keywords.
+Parsing JSON is built in. YAML is read by either of two decoders:
 
-A decoder of your own over another parser:
+| Decoder | Needs |
+| --- | --- |
+| `YamlDecoder` | the extension `ext-yaml` |
+| `SymfonyYamlDecoder` | the package `symfony/yaml` |
+
+`YamlDecoder` reads by the YAML 1.2 core schema, as OpenAPI requires: by default ext-yaml follows
+YAML 1.1 and turns `no` and `on` into booleans, and `12:30` and `1,5` into numbers. It also keeps
+`{}` apart from `[]`, which ext-yaml by itself returns alike: `security: [{}]` stays a requirement
+that may be met without authorization. One limitation: `1e3` and `0o17` ext-yaml hands over as a
+string before the parsing even starts, so they are better avoided in the numeric keywords.
+
+`SymfonyYamlDecoder` keeps all of that too, and a plain `2024-01-01` stays a string, though symfony/yaml
+makes a timestamp of it. It is a little less exact, for symfony/yaml does not hand over the text a
+value was written with: `2024-01-01 00:00:00` becomes `2024-01-01`, `1_000` is a number, and an
+integer beyond `int` (`18446744073709551615`) is a string, which a numeric keyword refuses. Prefer
+`YamlDecoder` where the extension is there:
 
 ```php
-use EugeneErg\OpenApi\Serialization\DecoderInterface;
-use EugeneErg\OpenApi\Serialization\Structure;
-use Symfony\Component\Yaml\Yaml;
-
-final readonly class SymfonyYamlDecoder implements DecoderInterface
-{
-    public function decode(string $content): \stdClass
-    {
-        // maps as objects: otherwise `{}` and `[]` arrive alike, and `security: [{}]` reads as `[[]]`
-        return Structure::toObject(Yaml::parse($content, Yaml::PARSE_OBJECT_FOR_MAP));
-    }
-}
+$decoder = YamlDecoder::isAvailable() ? new YamlDecoder() : new SymfonyYamlDecoder();
 ```
+
+Any other parser fits behind `DecoderInterface`; `Structure::toObject()` brings what it returns to the
+shape the package reads.
 
 ## How it works
 

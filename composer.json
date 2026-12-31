@@ -35,7 +35,8 @@
   "require-dev": {
     "friendsofphp/php-cs-fixer": "^3.75",
     "phpstan/phpstan": "^2.1",
-    "phpunit/phpunit": "^10.5"
+    "phpunit/phpunit": "^10.5",
+    "symfony/yaml": "^7.0 || ^8.0"
   },
   "autoload-dev": {
     "psr-4": {
@@ -73,6 +74,7 @@
   "minimum-stability": "stable",
   "prefer-stable": true,
   "suggest": {
-    "ext-yaml": "To read YAML specifications through Serialization\\YamlDecoder. Not required for writing YAML."
+    "ext-yaml": "To read YAML specifications through Serialization\\YamlDecoder. Not required for writing YAML.",
+    "symfony/yaml": "To read YAML specifications through Serialization\\SymfonyYamlDecoder, without ext-yaml."
   }
 }
