@@ -20,8 +20,7 @@ use function is_scalar;
  * block scalars and flow syntax, and an incomplete implementation would quietly spoil
  * somebody else's document instead of refusing to read it.
  *
- * When ext-yaml is unavailable, implement DecoderInterface over symfony/yaml — it is a
- * few lines, and README has an example. Reading YAML is not closed off by that.
+ * When ext-yaml is unavailable, SymfonyYamlDecoder reads YAML through symfony/yaml.
  */
 final readonly class YamlDecoder implements DecoderInterface
 {
@@ -34,8 +33,8 @@ final readonly class YamlDecoder implements DecoderInterface
     {
         if (!self::isAvailable()) {
             throw new RuntimeException(
-                'Reading YAML requires the ext-yaml extension. Install it, or implement '
-                . 'DecoderInterface over another parser such as symfony/yaml.',
+                'Reading YAML requires the ext-yaml extension. Install it, or use '
+                . 'SymfonyYamlDecoder with the package symfony/yaml.',
             );
         }
 

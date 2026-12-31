@@ -25,6 +25,7 @@ use EugeneErg\OpenApi\Openapi;
 use EugeneErg\OpenApi\Reader;
 use EugeneErg\OpenApi\Serialization\DecoderInterface;
 use EugeneErg\OpenApi\Serialization\Structure;
+use EugeneErg\OpenApi\Serialization\Decoders;
 use EugeneErg\OpenApi\Serialization\YamlDecoder;
 use EugeneErg\OpenApi\PathItems;
 use EugeneErg\OpenApi\Paths;

@@ -3,6 +3,20 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [semver](https://semver.org/).
 
+## [2.3.0]
+
+### Added
+
+- **`SymfonyYamlDecoder`** reads YAML through `symfony/yaml`, for a project without ext-yaml. The
+  package is suggested, not required. A plain date stays a string, as with `YamlDecoder`: symfony/yaml by
+  itself makes a timestamp of `2024-01-01`, so a `default` or an `enum` with a date was refused, and
+  an `example` became a number. The decoder README used to give as an example had that fault: replace it with
+  this class.
+- **`Decoders::of($file)`** chooses the decoder by the name of a file: JSON or YAML, and for YAML
+  ext-yaml where it is available, symfony/yaml where it is not.
+- **`Structure` takes a date.** A `DateTimeInterface` from a parser becomes the string YAML had; it
+  used to become an empty map.
+
 ## [2.2.1]
 
 ### Fixed

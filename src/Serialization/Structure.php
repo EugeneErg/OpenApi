@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace EugeneErg\OpenApi\Serialization;
 
+use DateTimeInterface;
 use EugeneErg\OpenApi\Exceptions\InvalidDocumentOpenapiException;
 use stdClass;
 
@@ -20,6 +21,8 @@ use function sprintf;
  * arrays loses that, and then an array is a list when it is empty or numbered 0, 1, 2… —
  * unless the parser marked it a map: an array holding the given `$map` object under the key
  * Structure::MAP is a map, whatever else it holds.
+ *
+ * A date is the exception: JSON has none, so a DateTimeInterface becomes the string YAML had.
  */
 final readonly class Structure
 {
@@ -86,6 +89,10 @@ final readonly class Structure
             ));
         }
 
+        if ($value instanceof DateTimeInterface) {
+            return self::date($value);
+        }
+
         if (is_object($value)) {
             return self::map(get_object_vars($value), $depth, $map);
         }
@@ -107,6 +114,24 @@ final readonly class Structure
         }
 
         return self::map($value, $depth, $map);
+    }
+
+    /**
+     * A date as YAML writes it: `2024-01-01`, or with its time, fraction and time zone when it has
+     * them. A parser gives a date without a time zone the zone UTC, as YAML says, and `Z` the zone Z.
+     */
+    private static function date(DateTimeInterface $value): string
+    {
+        $time = $value->format('H:i:s.u');
+        $zone = match ($value->getTimezone()->getName()) {
+            'UTC' => '',
+            'Z' => 'Z',
+            default => $value->format('P'),
+        };
+
+        return $time === '00:00:00.000000' && $zone === ''
+            ? $value->format('Y-m-d')
+            : $value->format('Y-m-d') . 'T' . rtrim(rtrim($time, '0'), '.') . $zone;
     }
 
     /**
