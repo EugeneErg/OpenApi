@@ -730,10 +730,13 @@ string before the parsing even starts, so they are better avoided in the numeric
 makes a timestamp of it. It is a little less exact, for symfony/yaml does not hand over the text a
 value was written with: `2024-01-01 00:00:00` becomes `2024-01-01`, `1_000` is a number, and an
 integer beyond `int` (`18446744073709551615`) is a string, which a numeric keyword refuses. Prefer
-`YamlDecoder` where the extension is there:
+`YamlDecoder` where the extension is there. `Decoders` chooses so by itself, and JSON or YAML by the
+name of the file:
 
 ```php
-$decoder = YamlDecoder::isAvailable() ? new YamlDecoder() : new SymfonyYamlDecoder();
+use EugeneErg\OpenApi\Serialization\Decoders;
+
+Reader::read(file_get_contents('openapi.yaml'), Decoders::of('openapi.yaml'));
 ```
 
 Any other parser fits behind `DecoderInterface`; `Structure::toObject()` brings what it returns to the
