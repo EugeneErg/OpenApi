@@ -736,7 +736,7 @@ name of the file:
 ```php
 use EugeneErg\OpenApi\Serialization\Decoders;
 
-Reader::read(file_get_contents('openapi.yaml'), Decoders::of('openapi.yaml'));
+Reader::read(file_get_contents('components.yaml'), Decoders::of('components.yaml'));
 ```
 
 Any other parser fits behind `DecoderInterface`; `Structure::toObject()` brings what it returns to the
